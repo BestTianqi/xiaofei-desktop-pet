@@ -6,11 +6,27 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const runtime = path.join(__dirname, 'runtime');
 const helper = path.join(runtime, 'pet/runtime/electron-helper/main.js');
+function startPreparedUpdate() {
+  const root = path.join(os.homedir(), '.bigfish-desktop/dsh-pet/updates', 'darwin-' + process.arch);
+  try {
+    const tag = fs.readFileSync(path.join(root, 'active'), 'utf8').trim();
+    const {newer} = require(path.join(path.dirname(helper), 'desktop-updates.cjs'));
+    if (!newer(tag, require('./package.json').version)) return false;
+    const bundle = path.join(root, tag, '小菲桌宠.app/Contents');
+    if (JSON.parse(fs.readFileSync(path.join(bundle, 'Resources/app/package.json'), 'utf8')).version !== tag) return false;
+    const executable = path.join(bundle, 'MacOS/Electron');
+    fs.accessSync(executable, fs.constants.X_OK);
+    const child = spawn(executable, [], {detached:true, stdio:'ignore'});
+    child.once('spawn', () => { child.unref(); app.exit(0); });
+    child.once('error', () => startLocal());
+    return true;
+  } catch { return false; }
+}
 if (process.env.DSH_PET_HOST_PID && process.argv.includes(helper)) {
   require(helper);
-} else if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
+} else if (!startPreparedUpdate()) { startLocal(); }
+function startLocal() {
+  if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   const home = path.join(os.homedir(), '.bigfish-desktop');
   const data = path.join(home, 'dsh-pet');
   let child;

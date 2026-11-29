@@ -10,9 +10,10 @@ subprocess.run(['ditto','-x','-k',str(out/'electron.zip'),str(out/'electron-dist
 (out/'electron-dist/Electron.app').rename(app)
 resources=app/'Contents/Resources'
 folder=resources/'app';folder.mkdir()
-(folder/'package.json').write_text(json.dumps({'name':'xiaofei-desktop','version':'1.0.0','main':'main.cjs'}))
 shutil.copy2(src/'main.cjs',folder)
 with zipfile.ZipFile('portable.zip') as z:
+ version=json.loads(z.read('小菲桌宠/runtime/pet/runtime/electron-helper/desktop-version.json'))['version']
+ (folder/'package.json').write_text(json.dumps({'name':'xiaofei-desktop','version':version,'main':'main.cjs'}))
  for entry in z.infolist():
   parts=Path(entry.filename).parts
   if len(parts)<2 or parts[0]!='小菲桌宠' or '..' in parts:continue
@@ -36,7 +37,7 @@ s=s.replace('登录 Windows 时启动','登录 Mac 时启动').replace('Windows 
 menu.write_text(s)
 info=app/'Contents/Info.plist'
 with info.open('rb') as f:pl=plistlib.load(f)
-pl.update(CFBundleIdentifier='io.github.besttianqi.xiaofei',CFBundleDisplayName='小菲桌宠',CFBundleName='小菲桌宠',CFBundleShortVersionString='1.0.0',CFBundleVersion='1.0.0',LSUIElement=True)
+pl.update(CFBundleIdentifier='io.github.besttianqi.xiaofei',CFBundleDisplayName='小菲桌宠',CFBundleName='小菲桌宠',CFBundleShortVersionString=version,CFBundleVersion=version,LSUIElement=True)
 with info.open('wb') as f:plistlib.dump(pl,f)
 icon=resources/(pl.get('CFBundleIconFile','electron.icns').removesuffix('.icns')+'.icns')
 shutil.copy2(src/'pet.icns',icon)

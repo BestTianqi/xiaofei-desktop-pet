@@ -1,5 +1,15 @@
 name: Build and verify macOS desktop
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the portable package
+        required: true
+        type: string
 permissions:
   contents: write
 jobs:
@@ -15,6 +25,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
+      TAG: ${{ inputs.tag }}
+      ZIP_SHA: ${{ inputs.sha256 }}
+      GH_TOKEN: ${{ github.token }}
       ARCH: ${{ matrix.arch }}
       ELECTRON_VERSION: 43.3.0
     steps:
@@ -22,8 +35,10 @@ jobs:
       - name: Fetch verified release inputs
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 "https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Portable-x64.zip" -o portable.zip
-          echo '744f9d0bdd83db977a00d7b48079e89cfd7bb87b0e7ca3a22e74b33e5a96e38b  portable.zip' | shasum -a 256 -c -
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$ZIP_SHA" =~ ^[0-9a-f]{64}$ ]]
+          gh release download "$TAG" --pattern Xiaofei-Desktop-Portable-x64.zip --output portable.zip
+          echo "$ZIP_SHA  portable.zip" | shasum -a 256 -c -
           base="https://github.com/electron/electron/releases/download/v$ELECTRON_VERSION"
           name="electron-v$ELECTRON_VERSION-darwin-$ARCH.zip"
           curl -fsSL --retry 3 "$base/$name" -o "$name"
@@ -34,10 +49,13 @@ jobs:
           mv "$name" electron.zip
       - name: Package native app
         run: python3 macos/build_macos.py "$ARCH"
+      - name: Verify update staging and next-launch handoff
+        run: |
+          node macos/update-smoke.cjs
       - name: Test app on native macOS
         run: python3 macos/mac_smoke.py
       - name: Publish verified app
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload v1.0.0 "Xiaofei-Desktop-macOS-$ARCH.zip#macOS $ARCH"
+        run: gh release upload "$TAG" "Xiaofei-Desktop-macOS-$ARCH.zip#macOS $ARCH"
 
