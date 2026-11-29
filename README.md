@@ -1,2 +1,16 @@
-# xiaofei-desktop-pet
-小菲桌宠 Windows x64 下载与使用说明
+# 小菲桌宠
+Windows x64 独立桌宠，含侦探服、1883、偶像服和兔女郎四套形象。
+
+## 下载
+打开 [最新版下载页](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest)，在 **Assets** 中任选一份。
+
+| 文件 | 使用方式 |
+| --- | --- |
+| `Xiaofei-Desktop-Setup-x64.exe` | 双击安装，完成后从开始菜单打开「小菲桌宠」。 |
+| `Xiaofei-Desktop-Portable-x64.zip` | 完整解压，双击「小菲桌宠.exe」，保留同目录下的 runtime 文件夹。 |
+
+## 操作
+- 空闲时，小菲会自己换动作。打开碎碎念时，偶尔还会冒出台词气泡。
+- 右键小菲可随机触发动作或语音。拖进工作台、松手，再右键工作台，可选动作、服装和尺寸。
+- 在工作台「名场面」中点台词播放原声。「小菲动作」里可点播四人副歌。
+- 聊天时，在工作台的 AI 设置填入自己的 DeepSeek 密钥，再启用并保存。AI 朗读需要另行配置 GPT-SoVITS 服务与语音模型。配置方法和素材署名随包提供。
