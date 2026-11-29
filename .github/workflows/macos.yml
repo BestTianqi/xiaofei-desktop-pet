@@ -1,0 +1,43 @@
+name: Build and verify macOS desktop
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      ARCH: ${{ matrix.arch }}
+      ELECTRON_VERSION: 43.3.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch verified release inputs
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Portable-x64.zip" -o portable.zip
+          echo '744f9d0bdd83db977a00d7b48079e89cfd7bb87b0e7ca3a22e74b33e5a96e38b  portable.zip' | shasum -a 256 -c -
+          base="https://github.com/electron/electron/releases/download/v$ELECTRON_VERSION"
+          name="electron-v$ELECTRON_VERSION-darwin-$ARCH.zip"
+          curl -fsSL --retry 3 "$base/$name" -o "$name"
+          curl -fsSL --retry 3 "$base/SHASUMS256.txt" -o sums.txt
+          awk -v n="$name" '($2 == n || $2 == "*"n) {print $1 "  " n}' sums.txt > selected.sha256
+          test -s selected.sha256
+          shasum -a 256 -c selected.sha256
+          mv "$name" electron.zip
+      - name: Package native app
+        run: python3 macos/build_macos.py "$ARCH"
+      - name: Test app on native macOS
+        run: python3 macos/mac_smoke.py
+      - name: Publish verified app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v1.0.0 "Xiaofei-Desktop-macOS-$ARCH.zip#macOS $ARCH"
+
