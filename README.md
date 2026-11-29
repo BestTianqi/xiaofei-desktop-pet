@@ -4,7 +4,7 @@
 ## 下载
 打开 [最新版下载页](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest)，在 **Assets** 中按操作系统和芯片选择下表中的安装包。
 
-[夸克网盘](https://pan.quark.cn/s/10883e045ca4) · [2 分 30 秒完整演示](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-150s-zh-CN.mp4) · [中文字幕](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-150s-zh-CN.srt)
+[夸克网盘](https://pan.quark.cn/s/b78cce3593f3) · [2 分 30 秒完整演示](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-150s-zh-CN.mp4) · [中文字幕](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-150s-zh-CN.srt)
 
 | 文件 | 使用方式 |
 | --- | --- |
@@ -14,6 +14,10 @@
 | `Xiaofei-Desktop-macOS-x64.zip` | Intel Mac。解压后把「小菲桌宠.app」拖入「应用程序」。 |
 
 Mac 版使用临时签名，尚未经过 Apple 公证。遇到首次启动拦截时，可在尝试打开后前往「系统设置 → 隐私与安全性」查看打开选项。Mac 上的 AI 朗读请在语音设置中选择已运行的本机 GPT-SoVITS API v2。
+
+## 自动更新
+
+1.1.0 起支持自动更新。1.0.0 用户先手动下载一次新版。此后默认在启动后和运行期间定时检查 GitHub 正式版，自动下载、校验更新包，下次启动生效。托盘菜单「软件更新」提供立即检查和开关。安装包与演示视频分开下载。
 
 ## 操作
 - 空闲时，小菲会自己换动作。打开碎碎念时，偶尔还会冒出台词气泡。
