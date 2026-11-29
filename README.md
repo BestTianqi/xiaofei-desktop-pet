@@ -2,14 +2,14 @@
 适用于 Windows x64 和 macOS 的独立桌宠，含侦探服、1883、偶像服和兔女郎四套形象。
 
 ## 下载
-打开 [最新版下载页](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest)，在 **Assets** 中按操作系统和芯片选择下表中的安装包。
+[Windows 便携版 v1.1.1（重复双击唤回小菲）](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.1.1/Xiaofei-Desktop-Portable-x64.zip)。从旧版切换时，先从托盘退出旧版。安装版和 macOS 用户可打开 [下载页](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest)，在 **Assets** 中按操作系统和芯片选择下表中的安装包。
 
 [夸克网盘](https://pan.quark.cn/s/b78cce3593f3) · [1440p 桌面实录（300%）](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-1440p-300pct-zh-CN.mp4) · [中文字幕](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-1440p-300pct-zh-CN.srt)
 
 | 文件 | 使用方式 |
 | --- | --- |
 | `Xiaofei-Desktop-Setup-x64.exe` | 双击安装，完成后从开始菜单打开「小菲桌宠」。 |
-| `Xiaofei-Desktop-Portable-x64.zip` | 完整解压，双击「小菲桌宠.exe」，保留同目录下的 runtime 文件夹。 |
+| `Xiaofei-Desktop-Portable-x64.zip` | 完整解压，双击「小菲桌宠.exe」，保留同目录下的 runtime 文件夹。v1.1.1 支持再次双击唤回。 |
 | `Xiaofei-Desktop-macOS-arm64.zip` | Apple 芯片（M 系列）。解压后把「小菲桌宠.app」拖入「应用程序」。 |
 | `Xiaofei-Desktop-macOS-x64.zip` | Intel Mac。解压后把「小菲桌宠.app」拖入「应用程序」。 |
 
