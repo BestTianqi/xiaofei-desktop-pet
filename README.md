@@ -1,5 +1,5 @@
 # 小菲桌宠
-Windows x64 独立桌宠，含侦探服、1883、偶像服和兔女郎四套形象。
+适用于 Windows x64 和 macOS 的独立桌宠，含侦探服、1883、偶像服和兔女郎四套形象。
 
 ## 下载
 打开 [最新版下载页](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest)，在 **Assets** 中任选一份。
@@ -8,6 +8,10 @@ Windows x64 独立桌宠，含侦探服、1883、偶像服和兔女郎四套形�
 | --- | --- |
 | `Xiaofei-Desktop-Setup-x64.exe` | 双击安装，完成后从开始菜单打开「小菲桌宠」。 |
 | `Xiaofei-Desktop-Portable-x64.zip` | 完整解压，双击「小菲桌宠.exe」，保留同目录下的 runtime 文件夹。 |
+| `Xiaofei-Desktop-macOS-arm64.zip` | Apple 芯片（M 系列）。解压后把「小菲桌宠.app」拖入「应用程序」。 |
+| `Xiaofei-Desktop-macOS-x64.zip` | Intel Mac。解压后把「小菲桌宠.app」拖入「应用程序」。 |
+
+Mac 版使用临时签名，尚未经过 Apple 公证。遇到首次启动拦截时，可在尝试打开后前往「系统设置 → 隐私与安全性」查看打开选项。Mac 上的 AI 朗读请在语音设置中选择已运行的本机 GPT-SoVITS API v2。
 
 ## 操作
 - 空闲时，小菲会自己换动作。打开碎碎念时，偶尔还会冒出台词气泡。
