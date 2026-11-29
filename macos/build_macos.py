@@ -23,6 +23,12 @@ with zipfile.ZipFile('portable.zip') as z:
    dest.parent.mkdir(parents=True,exist_ok=True)
    with z.open(entry) as a,dest.open('wb') as b:shutil.copyfileobj(a,b)
 runtime=folder/'runtime';helper=runtime/'pet/runtime/electron-helper';menu=helper/'desktop-menu.js'
+main=helper/'main.js'
+code=main.read_text()
+needle=".loadFile('index.html', {"
+assert code.count(needle)==1
+code=code.replace(needle,".loadFile(path.join(__dirname, 'index.html'), {")
+main.write_text(code)
 s=menu.read_text()
 a=s.index('function loginEnabled()');b=s.index('function change(',a)
 s=s[:a]+"function loginEnabled() { return app.getLoginItemSettings().openAtLogin; }\n\n"+s[b:]
