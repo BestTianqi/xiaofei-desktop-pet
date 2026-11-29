@@ -4,7 +4,7 @@ app=Path('小菲桌宠.app').resolve()
 state=Path.home()/'.bigfish-desktop/dsh-pet/standalone-runtime.json'
 proc=subprocess.Popen([str(app/'Contents/MacOS/Electron')],stdout=open('host.log','w'),stderr=subprocess.STDOUT)
 try:
- for _ in range(100):
+ for _ in range(50):
   if proc.poll() is not None: raise RuntimeError('launcher exited')
   if state.exists():
    try:
@@ -22,5 +22,10 @@ try:
  assert json.load(urllib.request.urlopen(req))['ok'];assert proc.wait(timeout=15)==0
  print('Native launcher, desktop renderer, settings and clean shutdown passed.')
 finally:
+ if 'info' not in locals():print('No host state was created')
+ else:print('Host state present, port:',info.get('port'))
+ import re
+ for line in Path('host.log').read_text(errors='replace').splitlines()[-25:]:
+  print(re.sub(r'https?://\S+|[A-Za-z0-9_-]{40,}', '[redacted]',line))
  if proc.poll() is None:proc.terminate()
 
