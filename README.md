@@ -4,7 +4,7 @@
 ## 下载
 打开 [最新版下载页](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest)，在 **Assets** 中按操作系统和芯片选择下表中的安装包。
 
-[夸克网盘](https://pan.quark.cn/s/b78cce3593f3) · [2 分 30 秒完整演示](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-150s-zh-CN.mp4) · [中文字幕](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-150s-zh-CN.srt)
+[夸克网盘](https://pan.quark.cn/s/b78cce3593f3) · [1440p 桌面实录（300%）](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-1440p-300pct-zh-CN.mp4) · [中文字幕](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-1440p-300pct-zh-CN.srt)
 
 | 文件 | 使用方式 |
 | --- | --- |
@@ -14,6 +14,8 @@
 | `Xiaofei-Desktop-macOS-x64.zip` | Intel Mac。解压后把「小菲桌宠.app」拖入「应用程序」。 |
 
 Mac 版使用临时签名，尚未经过 Apple 公证。遇到首次启动拦截时，可在尝试打开后前往「系统设置 → 隐私与安全性」查看打开选项。Mac 上的 AI 朗读请在语音设置中选择已运行的本机 GPT-SoVITS API v2。
+
+Windows 便携版启动无反应时，请先完整解压，再打开「小菲桌宠.exe」。如果已经运行，可在托盘右键检查「显示桌宠」。v1.1.0 的 Windows 启动器尚未签名，系统可能显示「未知发布者」。[下载便携版自检](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.1.0/Xiaofei-Portable-Check-v1.1.0.zip)，将其中的自检文件放到启动器旁边运行，可查看关键文件校验和近期崩溃记录。
 
 ## 自动更新
 
