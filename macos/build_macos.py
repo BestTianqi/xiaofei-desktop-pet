@@ -33,12 +33,7 @@ with info.open('rb') as f:pl=plistlib.load(f)
 pl.update(CFBundleIdentifier='io.github.besttianqi.xiaofei',CFBundleDisplayName='小菲桌宠',CFBundleName='小菲桌宠',CFBundleShortVersionString='1.0.0',CFBundleVersion='1.0.0',LSUIElement=True)
 with info.open('wb') as f:plistlib.dump(pl,f)
 icon=resources/(pl.get('CFBundleIconFile','electron.icns').removesuffix('.icns')+'.icns')
-iconset=out/'pet.iconset';iconset.mkdir()
-for side in (16,32,128,256,512):
- for scale in (1,2):
-  name=f'icon_{side}x{side}'+('@2x' if scale==2 else '')+'.png';n=str(side*scale)
-  subprocess.run(['sips','-s','format','png','--padToHeightWidth','512','512','-z',n,n,str(helper/'fei-art/detective.png'),'--out',str(iconset/name)],stdout=subprocess.DEVNULL,check=True)
-subprocess.run(['iconutil','-c','icns',str(iconset),'-o',str(icon)],check=True)
+shutil.copy2(src/'pet.icns',icon)
 subprocess.run(['codesign','--force','--sign','-',str(app)],check=True)
 subprocess.run(['codesign','--verify','--strict',str(app)],check=True)
 subprocess.run(['ditto','-c','-k','--keepParent',str(app),f'Xiaofei-Desktop-macOS-{arch}.zip'],check=True)
