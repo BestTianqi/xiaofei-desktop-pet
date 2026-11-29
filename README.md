@@ -2,7 +2,9 @@
 适用于 Windows x64 和 macOS 的独立桌宠，含侦探服、1883、偶像服和兔女郎四套形象。
 
 ## 下载
-打开 [最新版下载页](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest)，在 **Assets** 中任选一份。
+打开 [最新版下载页](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest)，在 **Assets** 中按操作系统和芯片选择下表中的安装包。
+
+[夸克网盘](https://pan.quark.cn/s/10883e045ca4) · [两分钟演示视频](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-zh-CN.mp4) · [中文字幕](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v1.0.0/Xiaofei-Desktop-Guide-zh-CN.srt)
 
 | 文件 | 使用方式 |
 | --- | --- |
