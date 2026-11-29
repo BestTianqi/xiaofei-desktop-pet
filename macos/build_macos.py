@@ -34,7 +34,7 @@ pl.update(CFBundleIdentifier='io.github.besttianqi.xiaofei',CFBundleDisplayName=
 with info.open('wb') as f:plistlib.dump(pl,f)
 icon=resources/(pl.get('CFBundleIconFile','electron.icns').removesuffix('.icns')+'.icns')
 shutil.copy2(src/'pet.icns',icon)
-subprocess.run(['codesign','--force','--sign','-',str(app)],check=True)
-subprocess.run(['codesign','--verify','--strict',str(app)],check=True)
+subprocess.run(['codesign','--force','--deep','--sign','-',str(app)],check=True)
+subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
 subprocess.run(['ditto','-c','-k','--keepParent',str(app),f'Xiaofei-Desktop-macOS-{arch}.zip'],check=True)
 
