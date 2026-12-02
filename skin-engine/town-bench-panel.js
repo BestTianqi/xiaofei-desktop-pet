@@ -209,21 +209,18 @@ document.addEventListener('contextmenu', event => {
   event.preventDefault();
   if (document.body.classList.contains('panel')) tab('menu');
 });
-function message(author, text, mine) {
+function message(text, mine) {
   const p = document.createElement('p');
+  p.textContent = text;
   if (mine) {
-    const label = document.createElement('strong');
-    label.textContent = author;
     p.className = 'mine';
-    p.append(label, text);
     messages.append(p);
   } else {
     const row = document.createElement('div'), avatar = document.createElement('img');
     const outfit = tree.find(item => item.children?.[0]?.action === 'native-face')?.children[0].skin || 'detective';
     avatar.src = './fei-art/' + outfit + '.png';
-    avatar.alt = author;
+    avatar.alt = '小菲';
     row.className = 'pet-reply';
-    p.textContent = text;
     row.append(avatar, p);
     messages.append(row);
   }
@@ -271,7 +268,7 @@ async function readReply(text, turn) {
   const sentences = replySentences(text);
   let row, shown = 0;
   function append(part) {
-    if (!row) row = message('小菲', '', false);
+    if (!row) row = message('', false);
     row.append(part);
     shown += part.length;
     messages.scrollTop = messages.scrollHeight;
@@ -312,7 +309,7 @@ form.onsubmit = async event => {
   if (!text || pending) return;
   const current = session, turn = ++answer;
   stop(); stopSpeech(); pending = true; $('#send').disabled = true;
-  message('你', text, true); input.value = ''; input.focus();
+  message(text, true); input.value = ''; input.focus();
   status.textContent = '小菲思考中…'; dialogue('thinking');
   try {
     const reply = await window.workbench.chat(text);
