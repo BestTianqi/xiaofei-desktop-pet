@@ -1,0 +1,21 @@
+/* The tiles share a floor at 239/256 of their height. Size and facing apply identically to the
+   canvas and its SVG input surface, so a change of pose never moves the anchor. */
+.fei-cutout, .fei-input { display: none; }
+.pet-stage > .pet-video { opacity: 0 !important; }
+.fei-active > .pet-hit {
+  left: calc(50% - var(--fei-width, var(--fei-size)) / 2) !important;
+  top: calc(91.666667% - var(--fei-floor)) !important;
+  width: var(--fei-width, var(--fei-size)) !important;
+  height: var(--fei-size) !important;
+  pointer-events: none;
+}
+.fei-active :is(.fei-cutout, .fei-input) {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.fei-cutout[data-facing='right'] { transform: scaleX(-1); }
+.fei-input path { cursor: inherit; }

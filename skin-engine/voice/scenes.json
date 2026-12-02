@@ -1,0 +1,163 @@
+[
+  {
+    "label": "塔菲名场面合集",
+    "title": "一口气看完塔菲所有名场面",
+    "bvid": "BV1UwEy6sEo3",
+    "uploader": "小马乔子Q",
+    "lines": [
+      {"id": "uw-baby-effort", "scene": "夸夸宝宝", "text": "宝宝最努力了喵！", "seconds": [1.84, 3.82]},
+      {"id": "uw-good-verdict", "scene": "鉴定结果", "text": "鉴定为好。", "seconds": [5.32, 6.84]},
+      {"id": "uw-umbrella-promise", "scene": "红伞下的保证书", "text": "保证不再让你哭。", "seconds": [29.27, 30.98]},
+      {"id": "uw-fallen-melon", "scene": "掉下的西瓜", "text": "掉到地上都脏了。", "seconds": [45.63, 47.36]},
+      {"id": "uw-no-grass", "scene": "连说不行", "text": "No，不能，雏草姬不能的。", "seconds": [50.93, 55.23]},
+      {"id": "uw-still-young", "scene": "玫瑰挡脸", "text": "小菲还小。", "seconds": [75.53, 76.66]},
+      {"id": "uw-no-shyness", "scene": "假装矜持", "text": "就不要装矜持了。", "seconds": [99.52, 101.44]},
+      {"id": "uw-only-light", "scene": "连环告白", "text": "你就是我生命中唯一的光。", "seconds": [138.64, 141.16]},
+      {"id": "uw-hand-over-coins", "scene": "小锤敲金币", "text": "把金币交出来！", "seconds": [158.29, 160.11]},
+      {"id": "uw-cute-definition", "scene": "可爱的代名词", "text": "那塔菲简直就是可爱的代名词喵！", "seconds": [184.06, 187.63]},
+      {"id": "uw-not-a-cartoon", "scene": "给长辈拜年", "text": "我不是动画片喵。", "seconds": [239.1, 241.12]},
+      {"id": "uw-play-longer", "scene": "过节带孩子", "text": "让小菲再玩一会儿吧。", "seconds": [265.38, 267.03]},
+      {"id": "uw-hand-over-money", "scene": "壁咚", "text": "把钱交出来。", "seconds": [296.41, 298.11]},
+      {"id": "uw-snow-echo", "scene": "雪地回声", "text": "这是回声哦。", "seconds": [330.37, 331.64]},
+      {"id": "uw-chat-gone", "scene": "车里的弹幕", "text": "雏草姬，弹幕没了。", "seconds": [338.75, 340.12]},
+      {"id": "uw-oniichan", "scene": "对欧尼酱喊话", "text": "你知不知道你真的很让人讨厌呢？", "seconds": [358.36, 361.07]},
+      {"id": "uw-helicopter", "scene": "小菲直升机", "text": "直升机启动啦！", "seconds": [384.7, 386.18]},
+      {"id": "uw-cant-stop", "scene": "转圈停不下", "text": "怎么停下来呀？", "seconds": [396.13, 397.63]},
+      {"id": "uw-selfie", "scene": "小菲自拍", "text": "小菲自拍喵。", "seconds": [410.83, 412.33]},
+      {"id": "uw-girlfriend-camera", "scene": "自拍视角", "text": "女朋友自拍视角喵。", "seconds": [417.49, 419.68]},
+      {"id": "uw-rice-received", "scene": "碗里有米了", "text": "哈哈，讨口子讨到米了。", "seconds": [447.83, 450.29]},
+      {"id": "uw-bridge-baby", "scene": "桥洞身世", "text": "其实你不是塔菲亲生的。", "seconds": [493.85, 496.37]},
+      {"id": "uw-watch-together", "scene": "榻榻米看直播", "text": "大家一起看塔菲呀！", "seconds": [528.1, 530.04]},
+      {"id": "uw-angry-bite", "scene": "生气的小猫", "text": "生气喵！", "seconds": [563.87, 564.99]},
+      {"id": "uw-sc-behind", "scene": "数钱的小菲", "text": "你们几个都在后面玩。", "seconds": [584.46, 586.4]},
+      {"id": "uw-quit-work", "scene": "小菲罢工", "text": "小菲不干了！", "seconds": [606.95, 609.04]},
+      {"id": "uw-take-me-home", "scene": "捡一只小菲", "text": "把塔菲捡回家吧！", "seconds": [632.38, 634.27]},
+      {"id": "uw-bathwater", "scene": "洗澡水警告", "text": "谁都别想喝。", "seconds": [641.55, 642.99]},
+      {"id": "uw-flashlight-ghost", "scene": "手电筒扮鬼", "text": "小菲是鬼，雏草姬怕不怕？", "seconds": [649.02, 652.94]},
+      {"id": "uw-kitten-meows", "scene": "模仿猫叫", "text": "小猫喵喵。", "seconds": [666.63, 668.4]},
+      {"id": "uw-milk-dragon", "scene": "谁是奶龙", "text": "我才是奶龙！", "seconds": [689.98, 691.38]},
+      {"id": "uw-lift-me-up", "scene": "举高高", "text": "亲亲抱抱举高高！", "seconds": [699.32, 703.07]},
+      {"id": "uw-youre-mean", "scene": "雏草姬坏死了", "text": "你坏死了啊！", "seconds": [734.8, 737.52]},
+      {"id": "uw-takeaway", "scene": "讨口子点外卖", "text": "塔菲去点个外卖。", "seconds": [780.24, 782.0]},
+      {"id": "uw-wont-leave", "scene": "约定不毕业", "text": "不走不走不走。", "seconds": [830.72, 832.8]}
+    ]
+  },
+  {
+    "label": "关注塔菲谢谢喵",
+    "source": "配布包中的《关注塔菲谢谢喵.wav》",
+    "lines": [
+      { "id": "follow-taffy", "text": "关注塔菲谢谢喵！", "seconds": [53.30, 54.60] }
+    ]
+  },
+  {
+    "label": "出圈作合集",
+    "bvid": "BV1u4WY6TEXE",
+    "lines": [
+      { "id": "sticky-mochi", "text": "越来越黏了！", "seconds": [8.02, 10.00] },
+      { "id": "made-it", "text": "太棒了，好有成就感呀！", "seconds": [10.12, 13.63] },
+      { "id": "smells-good", "text": "好香哦！", "seconds": [62.71, 63.88] },
+      { "id": "duck-sit", "text": "小菲也喜欢鸭子坐喵。", "seconds": [503.68, 505.87] },
+      { "id": "cute-duck-sit", "text": "还是鸭子坐可爱喵！", "seconds": [519.05, 521.32] },
+      { "id": "hungry-floor", "text": "地板会吃人！", "seconds": [791.93, 794.11] },
+      { "id": "wearing-dedication", "text": "塔菲可以把敬业打在自己脸上。", "seconds": [126.33, 129.22] },
+      { "id": "done-with-swings", "text": "不玩了，再也不玩了！", "seconds": [334.44, 336.87] },
+      { "id": "keeping-the-money", "text": "钱是不会分给你们的喵！", "seconds": [828.16, 830.36] },
+      { "id": "out-of-options", "text": "那就没办法了喵。", "seconds": [971.27, 973.43] },
+      { "id": "ducks-stepping", "text": "你们不能踩塔菲的！", "seconds": [981.38, 983.57] },
+      { "id": "coin-production", "text": "塔菲的币还在那个制造中。", "seconds": [1147.38, 1150.10] },
+      { "id": "camera-is-on", "text": "摄像头怎么开了？", "seconds": [1203.67, 1205.50] },
+      { "id": "scary-red", "text": "红色好可怕呀！", "seconds": [106.81, 108.60] },
+      { "id": "backwards-chair", "text": "这个为什么也是反的呀？", "seconds": [428.87, 431.76] },
+      { "id": "one-handed-horse", "text": "塔菲单手就能举起塔菲的马。", "seconds": [553.29, 556.36] },
+      { "id": "what-are-you-watching", "text": "你在看什么喵？", "seconds": [946.73, 948.34] },
+      { "id": "still-a-pumpkin", "text": "怎么还是南瓜？", "seconds": [1007.38, 1009.09] }
+    ]
+  },
+  {
+    "label": "胆小如菲",
+    "bvid": "BV1gY411f7BU",
+    "lines": [
+      { "id": "scared-at-school", "text": "你们懂了吗？为什么小菲这么害怕？", "seconds": [38.24, 41.65] },
+      { "id": "locked-in", "text": "出不去了！", "seconds": [74.55, 75.74] },
+      { "id": "fei-translates", "text": "小菲可以给你们翻译。", "seconds": [80.70, 83.04] }
+    ]
+  },
+  {
+    "label": "塔菲缩水了",
+    "bvid": "BV1NC4y1n7dY",
+    "lines": [
+      { "id": "washing-machine", "text": "有洗衣机就能缩水了！", "seconds": [3.85, 6.14] },
+      { "id": "shrink-expand", "text": "缩水，膨胀！", "seconds": [62.03, 63.71] }
+    ]
+  },
+  {
+    "label": "小菲端茶送蛋糕",
+    "bvid": "BV1hh4y1s7Xb",
+    "lines": [
+      { "id": "polite-fei", "text": "小菲真有礼貌喵。", "seconds": [19.09, 21.12] },
+      { "id": "thanks-for-drink", "text": "真好喝喵，谢谢小菲喵！", "seconds": [42.78, 46.33] },
+      { "id": "bring-cake", "text": "小菲还给妈妈拿蛋糕，小菲真好。", "seconds": [49.61, 53.55] }
+    ]
+  },
+  {
+    "label": "谁在控制表情",
+    "bvid": "BV1dp3B6cELc",
+    "lines": [
+      { "id": "unharmed-fei", "text": "没有任何一只小菲受到伤害哦。", "seconds": [16.49, 19.47] },
+      { "id": "my-own-face", "text": "小菲的脸长在小菲的身上。", "seconds": [24.83, 27.54] }
+    ]
+  },
+  {
+    "label": "塔菲的腹肌",
+    "bvid": "BV1BG7n6iEv6",
+    "lines": [
+      { "id": "got-abs", "text": "塔菲也有腹肌。", "seconds": [6.08, 7.54] },
+      { "id": "laughing-abs", "text": "塔菲会抱着自己的腹肌笑。", "seconds": [14.02, 17.52] }
+    ]
+  },
+  {
+    "label": "讨口子小菲",
+    "bvid": "BV1us4y1k7qW",
+    "lines": [
+      { "id": "spare-change", "text": "给一点吧，就一点吧！", "seconds": [22.60, 25.53] },
+      { "id": "kindness", "text": "行行好，雏草姬！", "seconds": [11.74, 14.52] }
+    ]
+  },
+  {
+    "label": "小菲上桌子",
+    "bvid": "BV1A84y1i7Pc",
+    "lines": [
+      { "id": "tabletop", "text": "小菲要上桌子！", "seconds": [0, 1.57] },
+      { "id": "too-high", "text": "这也太高了！", "seconds": [23.23, 25.12] }
+    ]
+  },
+  {
+    "label": "气死塔菲啦",
+    "bvid": "BV1pBVZ6zE2F",
+    "lines": [
+      { "id": "too-mean", "text": "太坏啦！", "seconds": [3.37, 4.64] },
+      { "id": "so-mad", "text": "我服了，气死了喵！", "seconds": [8.24, 10.74] },
+      { "id": "stop-bowing", "text": "不要再磕头了啊！", "seconds": [15.02, 17.03] }
+    ]
+  },
+  {
+    "label": "六一带小菲",
+    "bvid": "BV1vN41117Fc",
+    "lines": [
+      { "id": "what-happened", "text": "怎么回事喵？", "seconds": [37.11, 38.84] },
+      { "id": "truce", "text": "我们真的不打你了！", "seconds": [67.15, 69.57] },
+      { "id": "camera-smile", "text": "面对摄像头要开心喵！", "seconds": [133.16, 135.65] }
+    ]
+  },
+  {
+    "label": "为什么要瞪塔菲",
+    "bvid": "BV12W4y1979o",
+    "lines": [
+      { "id": "look", "text": "干嘛这个表情？", "seconds": [0.388, 2.198] },
+      { "id": "stare", "text": "为什么要瞪塔菲？", "seconds": [2.428, 4.318] },
+      { "id": "mama", "text": "你对妈妈有什么意见？", "seconds": [6.298, 8.538] },
+      { "id": "cry", "text": "不许哭。", "seconds": [8.968, 10.008] },
+      { "id": "mood", "text": "不许有情绪。", "seconds": [13.728, 15.188] }
+    ]
+  }
+]

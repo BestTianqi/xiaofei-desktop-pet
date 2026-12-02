@@ -2,42 +2,76 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const {Readable} = require('node:stream');
-const {createHash} = require('node:crypto');
-const {spawn,execFileSync} = require('node:child_process');
 const assert = require('node:assert/strict');
-const app = path.resolve('小菲桌宠.app');
-const resource = '/Contents/Resources/app';
-const helper = app + resource + '/runtime/pet/runtime/electron-helper/';
-const {stage,newer} = require(helper + 'desktop-updates.cjs');
-async function test() {
-  const {version} = require(helper + 'desktop-version.json');
-  assert.equal('v'+version,process.env.TAG);
-  assert(newer(version,'1.0.0'));
-  const zip = 'Xiaofei-Desktop-macOS-'+process.arch+'.zip';
-  const h=createHash('sha256');for await (const chunk of fs.createReadStream(zip)) h.update(chunk);
-  const root=path.join(os.homedir(),'.bigfish-desktop/dsh-pet/updates','darwin-'+process.arch);
-  await stage(root,{next:version,size:fs.statSync(zip).size,digest:h.digest('hex'),url:'local-test'},async()=>new Response(Readable.toWeb(fs.createReadStream(zip))));
-  assert.equal(fs.readFileSync(path.join(root,'active'),'utf8'),version);
-  // An older bootstrap should immediately hand off to the staged app.
-  const bootstrap=path.resolve('Bootstrap.app');
-  execFileSync('ditto',[app,bootstrap]);
-  const manifest=bootstrap+resource+'/package.json';const data=JSON.parse(fs.readFileSync(manifest));data.version='1.0.0';fs.writeFileSync(manifest,JSON.stringify(data));
-  execFileSync('codesign',['--force','--deep','--sign','-',bootstrap]);
-  const proc=spawn(bootstrap+'/Contents/MacOS/Electron',[],{stdio:'ignore'});
-  const exit=new Promise((r,j)=>{proc.once('error',j);proc.once('exit',r)});
-  assert.equal(await exit,0);
-  const stateFile=path.join(os.homedir(),'.bigfish-desktop/dsh-pet/standalone-runtime.json');
-  let state;
-  for(let i=0;i<100;i++){
-    try {state=JSON.parse(fs.readFileSync(stateFile));if(state.pluginRoot.startsWith(root+path.sep))break;} catch {}
-    await new Promise(r=>setTimeout(r,250));
-  }
-  assert(state?.pluginRoot.startsWith(root+path.sep),'staged host did not start');
-  const response=await fetch('http://127.0.0.1:'+state.port+'/shutdown',{method:'POST',headers:{'x-dsh-pet-token':state.token}});
-  assert((await response.json()).ok);
-  for(let i=0;i<100&&fs.existsSync(stateFile);i++)await new Promise(r=>setTimeout(r,140));
-  console.log('Verified checksum, native extraction, application signature and next-launch update handoff.');
-}
-test().catch(e=>{console.error(e.message);process.exitCode=1});
+const {createHash} = require('node:crypto');
+const {spawn, execFileSync} = require('node:child_process');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+async function test(tmp) {
+  const bundle = path.resolve('小菲桌宠.app');
+  const appDir = 'Contents/Resources/app';
+  const helper = 'runtime/pet/runtime/electron-helper';
+  const {version} = require(path.join(bundle, appDir, helper, 'desktop-version.json'));
+  assert.equal('v' + version, process.env.TAG);
+  const name = 'Xiaofei-Desktop-macOS-' + process.arch + '.zip';
+  const archive = path.resolve(name);
+  const sha = createHash('sha256');
+  for await (const chunk of fs.createReadStream(archive)) sha.update(chunk);
+  const url = 'https://github.com/BestTianqi/xiaofei-desktop-pet/releases/download/v' + version + '/' + name;
+  const asset = {name, browser_download_url:url, size:fs.statSync(archive).size, digest:'sha256:' + sha.digest('hex')};
+  const fixture = path.join(tmp, 'fetch.cjs');
+  fs.writeFileSync(fixture, [
+    "const fs = require('node:fs');",
+    "const {Readable} = require('node:stream');",
+    "module.exports = async url => {",
+    " if (url === 'https://api.github.com/repos/BestTianqi/xiaofei-desktop-pet/releases/latest') return Response.json(" +
+      JSON.stringify({tag_name:'v' + version, assets:[asset]}) + ");",
+    " if (url !== " + JSON.stringify(url) + ") throw Error('Unexpected asset address');",
+    " return new Response(Readable.toWeb(fs.createReadStream(" + JSON.stringify(archive) + ")));",
+    "};"
+  ].join('\n'));
+
+  const bootstrap = path.join(tmp, 'Bootstrap.app');
+  execFileSync('ditto', [bundle, bootstrap]);
+  const manifest = path.join(bootstrap, appDir, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(manifest));
+  pkg.version = '1.0.0';
+  fs.writeFileSync(manifest, JSON.stringify(pkg));
+  // Only this temporary older copy has a local feed. The signed release bundle stays intact.
+  fs.appendFileSync(path.join(bootstrap, appDir, helper, 'desktop-updates.cjs'),
+    '\nmodule.exports.checkAtStartup = (dir, transport, options) => checkAtStartup(dir, require(' +
+    JSON.stringify(fixture) + '), options);\n');
+  execFileSync('codesign', ['--force', '--deep', '--sign', '-', bootstrap]);
+  const home = path.join(tmp, 'home');
+  const data = path.join(home, '.bigfish-desktop/dsh-pet');
+  fs.mkdirSync(data, {recursive:true});
+  const channel = path.join(data, 'updates', 'darwin-' + process.arch);
+  assert(!fs.existsSync(channel));
+  const proc = spawn(path.join(bootstrap, 'Contents/MacOS/Electron'), [], {env:{...process.env, HOME:home}, stdio:'inherit'});
+  const deadline = setTimeout(() => proc.kill('SIGTERM'), 180000);
+  const code = await new Promise((resolve, reject) => { proc.once('error', reject); proc.once('exit', resolve); })
+    .finally(() => clearTimeout(deadline));
+  assert.equal(code, 0);
+  assert.equal(fs.readFileSync(path.join(channel, 'active'), 'utf8'), version);
+  const stateFile = path.join(data, 'standalone-runtime.json');
+  let state;
+  for (let i = 0; i < 140; i++) {
+    try { state = JSON.parse(fs.readFileSync(stateFile)); } catch {}
+    if (state?.pluginRoot.startsWith(path.join(channel, version) + path.sep)) break;
+    await delay(250);
+  }
+  assert(state?.pluginRoot.startsWith(path.join(channel, version) + path.sep), 'No freshly updated host on first launch');
+  const response = await fetch('http://127.0.0.1:' + state.port + '/shutdown', {
+    method:'POST', headers:{'x-dsh-pet-token':state.token}
+  });
+  assert((await response.json()).ok);
+  for (let i = 0; i < 100 && fs.existsSync(stateFile); i++) await delay(150);
+  assert(!fs.existsSync(stateFile));
+  console.log('Cold start fetched, checked, unpacked, verified the signature and ran the new macOS bundle.');
+}
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaofei-update-'));
+test(tmp).finally(() => fs.rmSync(tmp, {recursive:true, force:true})).catch(err => {
+  console.error(err.message);
+  process.exitCode = 1;
+});

@@ -1,0 +1,65 @@
+永雏小菲桌宠 · 美术来源
+
+桌宠人物动作
+四套服装各含十四段 12 帧透明动画。兔女郎、侦探服、1883 菲和偶像服菲使用下列配布模型重新摆姿渲染。动作图集与点播预览由本桌宠项目制作。
+
+角色所属及作者空间　永雏塔菲（B站 UID 1265680561）
+https://space.bilibili.com/1265680561
+
+待机与互动表情取自各套配布 PMX 的面部形态键，由桌宠项目按原模型渲染。1883 菲与偶像服的流泪、龇牙笑、贪财脸分别使用 Cry、G17_CiYa、G18_Money。
+
+侦探服、1883 菲、偶像服菲
+三张桌宠立绘是在 Blender 中为公开配布的 MMD 模型摆姿势后渲染的透明图像。三套模型的完整借物表如下。
+
+【模型所属】永雏塔菲
+【建模】Francesca
+【绑定/表情】客官IIIII
+
+侦探服 detective.png　护目镜、齿轮领结、灰色条纹裙。
+模型登记及配布入口 https://image.acetaffy.org/xiaofei/detective/
+作者配布视频 https://www.bilibili.com/video/BV1YG4y1a7LP/
+作者在上述投稿简介提供模型下载，提取码 1885。封面左侧为侦探服小菲。
+侦探 PMX 的模型说明列出上述三项署名。
+
+1883 菲 1883.png　侧马尾、菲球发饰、蓝金维多利亚校服。
+模型登记及配布入口 https://image.acetaffy.org/xiaofei/1883/
+作者配布视频 https://www.bilibili.com/video/BV1Bg411J7hy/
+作者在上述投稿简介提供模型下载，提取码 1883。封面的小菲佩戴这一套的齿轮发夹与菲球发饰。
+1883 配布包的 Readme.txt 要求在使用模型时注明上述借物表。
+
+偶像服菲 idol.png　白金花饰头箍、粉色腰间蝴蝶结、黄白格纹舞台裙。
+模型登记及配布入口 https://image.acetaffy.org/xiaofei/idol/
+本项目实际使用图库收录的「小菲MMD-偶像服.zip」中带署名的 PMX，尚未核实塔菲本人空间首发该模型的单独投稿或动态。
+偶像服配布包的 Readme.txt 和 PMX 的模型说明均要求完整注明上述借物表。
+
+兔女郎小菲
+桌宠使用图库所收录的《小菲MMD-兔女郎.zip》内的“永雏塔菲_兔女郎.pmx”重新摆姿渲染。模型所属：永雏塔菲。建模：Francesca。绑定/表情：客官IIIII。
+模型登记及压缩包入口 https://image.acetaffy.org/xiaofei/bunny/
+作者配布视频 https://www.bilibili.com/video/BV1YG4y1a7LP/
+
+工作台「名场面」与桌宠的「名场面点播」共用 voice/scenes.json。各条的 seconds 记录在所属视频或配布音频中的起止秒数。
+「塔菲名场面合集」中的 35 条短原声取自小马乔子Q投稿的《一口气看完塔菲所有名场面》，时间以该视频为准。场景短标题由本项目根据画面整理。
+https://www.bilibili.com/video/BV1UwEy6sEo3/
+「为什么要瞪塔菲」的五句原声节选自 B 站切片《大菲给小菲唐哭了》。
+https://www.bilibili.com/video/BV12W4y1979o/
+碎碎念点播沿用上述五句，另收录以下公开切片中的十句短原声。各句在切片中的起止秒数见 voice/scenes.json。
+《【永雏塔菲】回顾表情包万恶之源之讨口子小菲》 https://www.bilibili.com/video/BV1us4y1k7qW/
+《【永雏塔菲のdy烂活】VR里看真的又高又恐怖喵！😿》 https://www.bilibili.com/video/BV1A84y1i7Pc/
+《气死taffy啦！！！！！》 https://www.bilibili.com/video/BV1pBVZ6zE2F/
+《【永雏塔菲】六一儿童节欺负小菲！小菲只能怒目而视😡》 https://www.bilibili.com/video/BV1vN41117Fc/
+碎碎念点播另节选了以下五个视频的直播原声，前两条由永雏塔菲本人投稿。
+《胆小如菲！恐怖校园探灵直播喵！》 https://www.bilibili.com/video/BV1gY411f7BU/
+《VR直播中误开摄像头喵？！》 https://www.bilibili.com/video/BV1NC4y1n7dY/
+《【永雏塔菲】人妻塔菲带两个孩子 雏草姬一到铜似！》 https://www.bilibili.com/video/BV1hh4y1s7Xb/
+《【永雏塔菲】小菲名场面完整版》 https://www.bilibili.com/video/BV1dp3B6cELc/
+《终于听到正常的笑声了》 https://www.bilibili.com/video/BV1BG7n6iEv6/
+“出圈作合集”分组的原声剪自《【补档】永雏塔菲出圈作合集，看完要打胰岛素了》。voice/scenes.json 记录的是该合集内的时间。
+https://www.bilibili.com/video/BV1u4WY6TEXE/
+本桌宠为非官方同人作品。发行包包含桌宠立绘。上述模型说明提供了借物署名，未见有关商业使用或桌宠再发行的单独条款。
+
+拖动小菲与分配工作的互动参考了 LuzhangGames 的《拖拖拉拉小菲镇》。本桌宠沿用上述模型另行动画，工作台为桌宠单独绘制。
+https://store.steampowered.com/app/3186040/?l=schinese
+
+《关注塔菲谢谢喵》桌宠舞蹈
+动作来源：永雏塔菲。动作转换：ARonisc。四套公开配布模型的舞蹈均从用户提供的“关注塔菲谢谢喵.vmd”渲染，音频取自同一配布包中的“关注塔菲谢谢喵.wav”。
+副歌短舞使用完整舞蹈的 43.80 至 73.33 秒，从第一轮副歌起唱前一直跳到收尾应答结束。独立点播的“关注塔菲谢谢喵！”取自同一 WAV 的 53.30 至 54.60 秒。

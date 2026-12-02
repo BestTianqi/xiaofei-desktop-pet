@@ -1,0 +1,13 @@
+{
+  "pets": [{
+    "id": "main",
+    "name": "永雏小菲",
+    "size": 360,
+    "display": "desktop",
+    "fixedEnabled": false,
+    "balanceEnabled": false,
+    "whisperEnabled": false,
+    "workStatusEnabled": true,
+    "position": { "corner": "bottom-right", "marginX": 24, "marginY": 32 }
+  }]
+}

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self'; media-src 'self' blob:">
+<title>小菲工作台</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { font: 13px/1.4 "Microsoft YaHei UI", sans-serif; color: #362d35; }
+  button, input { font: inherit; cursor: pointer; }
+  button { color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #226c66; outline-offset: 1px; }
+  .target { height: 100%; display: grid; place-content: center; justify-items: center; gap: 5px; border: 2px dashed #996948bb; border-radius: 18px; background: #fff4df68; }
+  .over .target { border-style: solid; border-color: #427667; background: #d9f3de88; }
+  .hint, .drop { background: #fff7eddb; color: #51382e; border-radius: 12px; padding: 1px 8px; font-weight: 600; }
+  .drop, .over .hint, .panel .target, .hidden .target, main { display: none; }
+  .over .drop { display: block; }
+  .bench { position: relative; width: 58px; height: 44px; }
+  .bench i { position: absolute; display: block; }
+  .leg { width: 7px; height: 17px; top: 27px; background: #a36949; border: 2px solid #714634; border-radius: 2px; }
+  .left { left: 6px; transform: rotate(5deg); } .right { right: 6px; transform: rotate(-5deg); }
+  .plank { inset: 22px 0 auto; height: 9px; border: 2px solid #714634; border-radius: 3px; background: #e7ad77; }
+  .block { height: 7px; width: 15px; left: 12px; top: 16px; border: 1.5px solid #985a3d; background: #f9cb8d; }
+  .mallet { width: 5px; height: 21px; top: 0; left: 36px; transform: rotate(36deg); background: #985d45; border-radius: 2px; }
+  .mallet::before { content: ''; position: absolute; width: 17px; height: 8px; top: -1px; left: -6px; border-radius: 2px; background: #477076; }
+  [hidden] { display: none !important; }
+  .panel main { height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid #a89c8e; border-radius: 16px; background: #fbf5ebf2; }
+  header, nav, .section, form { display: flex; align-items: center; gap: 8px; }
+  header, .section { justify-content: space-between; }
+  h1, h2 { margin: 0; } h1 { font: 700 21px/1.25 "Microsoft YaHei UI",sans-serif; } h2 { font-size: 15px; }
+  button { min-height: 40px; padding: 5px 12px; border: 1px solid #c7bcac; border-radius: 9px; background: #fffaf1; }
+  button:hover { background: #ece4d7; } button:disabled { opacity: .55; cursor: default; }
+  #close { width: 40px; font-size: 21px; } nav { gap: 3px; background: #e8e1d6; border-radius: 11px; padding: 3px; }
+  nav button { flex: 1; border: 0; min-height: 38px; background: transparent; }
+  nav button[aria-pressed="true"], #send { background: #325c53; color: white; font-weight: 650; }
+  .page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .scroll { overflow: auto; scrollbar-width: thin; }
+  #messages { flex: 1; margin: 0; padding: 2px; }
+  #messages p { white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 10px; background: #fffaf2; padding: 8px 11px; margin: 0 20px 8px 0; }
+  #messages p.mine { margin: 0 0 8px 20px; background: #e2eee6; }
+  #messages strong { display: block; color: #53635a; font-size: 12px; }
+  #chat-status, output, #choice { min-height: 17px; margin: 0; color: #53594e; }
+  textarea { resize: none; min-width: 0; flex: 1; height: 54px; font: inherit; padding: 8px; border: 1px solid #a69f90; border-radius: 9px; background: #fffcf7; }
+  form button { align-self: stretch; } #settings { align-self: flex-start; }
+  .lines, #items { display: grid; gap: 6px; align-content: start; }
+  #items { flex: 1; } #items button, .lines button { text-align: left; min-height: 43px; }
+  #items button.branch::after { content: '›'; float: right; color: #497262; font-size: 18px; }
+  #items button[aria-pressed="true"], .lines button[aria-pressed="true"] { background: #dcece2; color: #234f46; }
+  #menu-top { justify-content: flex-start; } label { display: flex; align-items: center; min-height: 40px; } input { accent-color: #38645c; }
+  .panel main { background: #fffaf4; border-color: #bcafa3; gap: 10px; padding: 16px; }
+  header { -webkit-app-region: drag; }
+  header button { -webkit-app-region: no-drag; }
+  h1 { color: #344f4d; font-size: 20px; }
+  #close { border: 0; background: #f0e8de; line-height: 1; }
+  nav { background: #eee8df; } nav button[aria-pressed=true] { background: #315952; }
+  .section h2 { color: #374c47; }
+  #settings { margin-left: auto; min-height: 32px; font-size: 12px; }
+  #messages { padding: 10px 6px; border-block: 1px solid #e6ded3; }
+  #messages:empty::before { content: '想跟小菲聊点什么喵？'; display: block; padding: 24px 8px; color: #716963; }
+  #messages p { width: fit-content; max-width: 88%; background: #f3e9df; line-height: 1.65; }
+  #messages p.mine { margin-left: auto; background: #dfede7; }
+  #messages strong { margin-bottom: 2px; }
+  #chat-status:empty, #choice:empty { display: none; }
+  form { align-items: stretch; } textarea { padding: 10px; } textarea:focus-visible, #face-search:focus-visible { outline: 2px solid #327466; }
+  #items { grid-template-columns: repeat(auto-fit,minmax(min(168px,100%),1fr)); }
+  #items button { overflow-wrap: anywhere; }
+  #face-search, #clip-search { width: 100%; padding: 8px 10px; min-height: 36px; background: #fff; border: 1px solid #bdb1a4; border-radius: 8px; cursor: text; }
+  .lines { flex: 1; }
+  .lines h3 { margin: 9px 0 0; font-size: 13px; color: #53635a; }
+  .lines button { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .lines time, #clip-count { font-size: 12px; color: #69615c; }
+  #clips label { margin-left: auto; }
+  #clips output:empty { display: none; }
+  #face-count { font-size: 12px; color: #69615c; }
+  #face-random { margin-left: auto; }
+  #face-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(110px,1fr)); gap: 6px; align-content: start; flex: 1; }
+  .face-choice { display: flex; align-items: center; text-align: left; gap: 5px; padding: 3px 6px; overflow-wrap: anywhere; }
+  .face-choice[aria-pressed=true] { border-color: #488475; background: #e3eee7; }
+  .face-thumb { flex: 0 0 40px; height: 40px; border-radius: 5px; background-color: #f4e8de; background-size: 320px auto; }
+  @media(max-height: 410px) { .panel main { padding: 8px; gap: 5px; } }
+  .resize-edge { display: none; position: fixed; z-index: 2; touch-action: none; -webkit-app-region: no-drag; }
+  .panel .resize-edge { display: block; }
+  .resize-edge[data-edge="n"], .resize-edge[data-edge="s"] { left: 15px; right: 15px; height: 7px; cursor: ns-resize; }
+  .resize-edge[data-edge="w"], .resize-edge[data-edge="e"] { top: 15px; bottom: 15px; width: 7px; cursor: ew-resize; }
+  .resize-edge[data-edge^="n"] { top: 0; } .resize-edge[data-edge^="s"] { bottom: 0; }
+  .resize-edge[data-edge$="w"] { left: 0; } .resize-edge[data-edge$="e"] { right: 0; }
+  .resize-edge.corner { width: 16px; height: 16px; cursor: nwse-resize; }
+  .resize-edge[data-edge="ne"], .resize-edge[data-edge="sw"] { cursor: nesw-resize; }
+  .resize-edge[data-edge="se"]::after { content: ''; position: absolute; inset: 2px 5px 5px 2px; border-right: 2px solid #a39a8e; border-bottom: 2px solid #a39a8e; border-radius: 0 0 3px; }
+</style>
+<script src="./town-bench-panel.js" defer></script>
+<body class="drag">
+<div class="target"><div class="bench" aria-hidden="true"><i class="leg left"></i><i class="leg right"></i><i class="plank"></i><i class="block"></i><i class="mallet"></i></div><span class="hint">拖到工作台</span><span class="drop">松手对话</span></div>
+<main>
+<header><h1>小菲工作台</h1><button id="close" title="关闭工作台" aria-label="关闭工作台">×</button></header>
+<nav aria-label="工作台"><button data-tab="chat">对话</button><button data-tab="faces">表情</button><button data-tab="clips">名场面</button><button data-tab="menu">菜单</button></nav>
+<section class="page" id="chat">
+<div class="section"><h2>和小菲聊天</h2><button id="settings">AI 对话设置</button></div>
+<div id="messages" class="scroll" role="log" aria-label="本次对话"></div>
+<p id="chat-status" role="status"></p>
+<form><textarea maxlength="2000" aria-label="给小菲的消息" placeholder="和小菲说点什么…" rows="2"></textarea><button id="send">发送</button></form>
+</section>
+<section class="page" id="faces" hidden>
+<div class="section"><h2>原配布表情</h2><span id="face-count"></span><button id="face-random">随机一个</button></div>
+<input type="search" id="face-search" placeholder="查找表情…" aria-label="查找当前服装的表情">
+<div id="face-list" class="scroll"></div><p id="face-status" role="status" hidden></p>
+</section>
+<section class="page" id="menu" hidden><div class="section" id="menu-top"><button id="back" hidden>‹ 返回</button><h2 id="menu-title">桌宠菜单</h2></div>
+<div id="items" class="scroll"></div><p id="choice" role="status"></p></section>
+<section class="page" id="clips" hidden>
+<div class="section"><h2>名场面台词</h2><span id="clip-count"></span><label><input id="sound" type="checkbox" checked>原声</label></div>
+<input type="search" id="clip-search" placeholder="搜索台词或场景…" aria-label="搜索台词或场景">
+<div class="lines scroll" id="clip-list"></div>
+<output aria-live="polite"></output>
+</section>
+</main>
+</body></html>

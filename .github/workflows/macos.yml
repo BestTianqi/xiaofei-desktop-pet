@@ -1,4 +1,5 @@
 name: Build and verify macOS desktop
+run-name: Build macOS ${{ inputs.tag }}
 on:
   workflow_dispatch:
     inputs:

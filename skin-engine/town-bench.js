@@ -1,0 +1,242 @@
+'use strict';
+
+const path = require('node:path');
+const { BrowserWindow, ipcMain, screen } = require('electron');
+
+const minPanel = {width: 320, height: 350};
+
+function benchBounds(point, area, panel, size) {
+  const width = Math.min(panel ? Math.max(minPanel.width, Number.isSafeInteger(size?.width) ? size.width : 446) : 136, area.width);
+  const height = Math.min(panel ? Math.max(minPanel.height, Number.isSafeInteger(size?.height) ? size.height : 548) : 104, area.height);
+  const right = area.x + area.width;
+  const bottom = area.y + area.height;
+  const x = point.x + 90 + width <= right ? point.x + 90 : point.x - 90 - width;
+  return {
+    x: Math.max(area.x, Math.min(right - width, x)),
+    y: Math.max(area.y, Math.min(bottom - height, point.y - Math.round(height / 2))),
+    width, height,
+  };
+}
+
+function listen(hostRequest, getSize, saveSize) {
+  let window, ready, owner, bounds, hover, timer, retireTimer, panel;
+  let petId, initialTab, tree, session = 0;
+  let dialogueHold, hasConversation = false;
+  let resizing;
+
+  function rememberSize() {
+    if (!panel || !window || window.isDestroyed()) return;
+    const [width, height] = window.getSize();
+    if (width === bounds.width && height === bounds.height) return;
+    if (saveSize({width, height})) bounds = window.getBounds();
+  }
+
+  function releaseDialogue() {
+    dialogueHold?.abort();
+    dialogueHold = null;
+  }
+
+  function contains(point) {
+    const rect = panel ? window.getBounds() : bounds;
+    return point.x >= rect.x && point.x < rect.x + rect.width &&
+      point.y >= rect.y && point.y < rect.y + rect.height;
+  }
+
+  function update() {
+    if (!owner || !ready || panel) return;
+    const inside = contains(screen.getCursorScreenPoint());
+    if (inside === hover) return;
+    hover = inside;
+    window.webContents.send('workbench:view', inside ? 'over' : 'drag');
+  }
+
+  function hide() {
+    resizing = null;
+    rememberSize();
+    releaseDialogue();
+    if (owner && !owner.isDestroyed()) {
+      owner.send('workbench:dialogue', 'idle');
+      owner.removeListener('destroyed', close);
+      owner.removeListener('render-process-gone', close);
+    }
+    owner = null;
+    panel = false;
+    tree = [];
+    session++;
+    clearInterval(timer);
+    clearTimeout(retireTimer);
+    if (window && !window.isDestroyed()) {
+      if (ready) window.webContents.send('workbench:view', 'hidden');
+      window.hide();
+      if (!hasConversation) retireTimer = setTimeout(close, 15000);
+    }
+  }
+
+  function close() {
+    hide();
+    clearTimeout(retireTimer);
+    if (window && !window.isDestroyed()) window.destroy();
+    hasConversation = false;
+  }
+
+  function show() {
+    if (!owner || !ready) return;
+    if (panel) {
+      window.show();
+      window.focus();
+      window.webContents.send('workbench:view', 'panel', initialTab, session, petId);
+      owner.send('workbench:command', null);
+    } else {
+      update();
+      window.showInactive();
+    }
+  }
+
+  function open(sender, interactive, id, tab = 'chat') {
+    if (panel && window && !window.isDestroyed()) {
+      if (!interactive) return;
+      if (owner === sender && petId === id) {
+        initialTab = tab;
+        show();
+        return;
+      }
+    }
+    hide();
+    clearTimeout(retireTimer);
+    const point = screen.getCursorScreenPoint();
+    panel = interactive;
+    if (panel) hasConversation = true;
+    petId = id;
+    initialTab = tab;
+    const area = screen.getDisplayNearestPoint(point).workArea;
+    bounds = benchBounds(point, area, panel, getSize());
+    const minWidth = panel ? Math.min(minPanel.width, area.width) : 0;
+    const minHeight = panel ? Math.min(minPanel.height, area.height) : 0;
+    owner = sender;
+    owner.once('destroyed', close);
+    owner.once('render-process-gone', close);
+    hover = undefined;
+    const parent = process.platform === 'win32' ? BrowserWindow.fromWebContents(sender) : null;
+    if (!window || window.isDestroyed()) {
+      ready = false;
+      window = new BrowserWindow({
+        ...bounds, parent: parent || undefined, show: false, frame: false, transparent: true, focusable: panel,
+        skipTaskbar: true, resizable: panel, minWidth, minHeight, maximizable: false, hasShadow: false, fullscreenable: false,
+        webPreferences: { preload: path.join(__dirname, 'town-bench-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
+      });
+      window.setIgnoreMouseEvents(!panel);
+      window.setAlwaysOnTop(true, 'floating');
+      const created = window;
+      created.on('resized', () => { if (!resizing) rememberSize(); });
+      created.webContents.once('render-process-gone', () => { if (window === created) close(); });
+      created.webContents.once('did-finish-load', () => {
+        if (created !== window || created.isDestroyed()) return;
+        ready = true;
+        show();
+      });
+      created.loadFile(path.join(__dirname, 'town-bench.html')).catch(() => {
+        if (created === window && !created.isDestroyed()) close();
+      });
+    } else {
+      if (parent && window.getParentWindow() !== parent) window.setParentWindow(parent);
+      window.setResizable(true);
+      window.setMinimumSize(minWidth, minHeight);
+      if (!panel) window.setResizable(false);
+      window.setFocusable(panel);
+      window.setIgnoreMouseEvents(!panel);
+      window.setBounds(bounds);
+      show();
+    }
+    if (!panel) timer = setInterval(update, 60);
+  }
+  ipcMain.on('town-bench:start', (event, id) => open(event.sender, false, id));
+  ipcMain.on('town-bench:open', (event, id, tab) => open(event.sender, true, id, tab === 'chat' ? 'chat' : 'menu'));
+  ipcMain.on('town-bench:drop', event => {
+    if (panel && owner === event.sender) {
+      const inside = ready && contains(screen.getCursorScreenPoint());
+      event.returnValue = !!inside;
+      if (inside) { initialTab = 'chat'; show(); }
+      return;
+    }
+    const active = owner === event.sender && !panel;
+    const dropped = Boolean(active && ready && contains(screen.getCursorScreenPoint()));
+    event.returnValue = dropped;
+    if (dropped) {
+      open(event.sender, true, petId);
+    } else if (active) hide();
+  });
+  ipcMain.on('town-bench:cancel', event => { if (owner === event.sender && !panel) hide(); });
+  ipcMain.on('workbench:close', event => { if (event.sender === window?.webContents && panel) hide(); });
+  const inPanel = event => panel && event.sender === window?.webContents && owner && !owner.isDestroyed();
+  ipcMain.on('workbench:resize', (event, phase, edge) => {
+    if (!inPanel(event)) return;
+    const point = screen.getCursorScreenPoint();
+    if (phase === 'start') {
+      if (!['n','s','e','w','nw','ne','sw','se'].includes(edge)) return;
+      const rect = window.getBounds();
+      resizing = {edge, point, rect, area: screen.getDisplayMatching(rect).workArea};
+      return;
+    }
+    if (!resizing || !['move','end'].includes(phase)) return;
+    const {rect, area} = resizing, dx = point.x - resizing.point.x, dy = point.y - resizing.point.y;
+    const side = resizing.edge;
+    const width = Math.min(area.width, Math.max(Math.min(minPanel.width, area.width),
+      rect.width + (side.includes('w') ? -dx : side.includes('e') ? dx : 0)));
+    const height = Math.min(area.height, Math.max(Math.min(minPanel.height, area.height),
+      rect.height + (side.includes('n') ? -dy : side.includes('s') ? dy : 0)));
+    window.setBounds({x: rect.x + (side.includes('w') ? rect.width - width : 0),
+      y: rect.y + (side.includes('n') ? rect.height - height : 0), width, height});
+    if (phase === 'end') { resizing = null; rememberSize(); }
+  });
+  ipcMain.on('workbench:clip-expression', (event, id, clip) => {
+    if (inPanel(event) && id === session && typeof clip === 'string' && clip.length < 64)
+      owner.send('workbench:command', {action: 'clip-expression', clip});
+  });
+  ipcMain.on('workbench:dialogue', (event, id, phase, text, duration) => {
+    if (!inPanel(event) || id !== session || !['thinking','speaking','text','idle'].includes(phase)) return;
+    if (phase === 'thinking' && petId === 'main' && !dialogueHold) {
+      dialogueHold = new AbortController();
+      hostRequest('/standalone-ai/dialogue-active', null, 0, dialogueHold.signal)
+        .then(response => response.arrayBuffer()).catch(() => {});
+    }
+    if (phase === 'text' || phase === 'idle') releaseDialogue();
+    owner.send('workbench:dialogue', phase, text, duration);
+  });
+  ipcMain.on('workbench:tree', (event, items) => {
+    if (!panel || event.sender !== owner || !Array.isArray(items)) return;
+    tree = items.filter(item => !['open-workbench','chat'].includes(item.action));
+    window.webContents.send('workbench:items', tree);
+  });
+  ipcMain.on('workbench:select', (event, indices, expected) => {
+    if (!inPanel(event) || !Array.isArray(indices)) return;
+    let items = tree, leaf;
+    for (const index of indices) {
+      if (!Number.isInteger(index) || !items?.[index]) return;
+      leaf = items[index];
+      items = leaf.children;
+    }
+    if (leaf?.action === 'native-face' && (leaf.skin !== expected?.skin || leaf.expression !== expected?.expression)) return;
+    if (leaf && !leaf.children) owner.send('workbench:command', leaf);
+  });
+  ipcMain.on('workbench:settings', event => {
+    if (inPanel(event)) require('./desktop-menu.js').openSettings();
+  });
+  ipcMain.handle('workbench:ai-ready', async event => {
+    if (!inPanel(event)) return false;
+    const response = await hostRequest('/standalone-ai/settings', null, 5000);
+    const settings = await response.json();
+    return !!(settings.enabled && settings.hasKey);
+  });
+  ipcMain.handle('workbench:chat', async (event, text) => {
+    if (!inPanel(event) || typeof text !== 'string' || !text.trim() || text.length > 2000) throw Error('请输入 1 至 2000 字。');
+    const turn = session;
+    const route = '/dsh-pet-7340/chat?surface=desktop&pet=' + encodeURIComponent(petId);
+    const response = await hostRequest(route, {text:text.trim(), presentInWorkbench:true}, 75000);
+    const result = await response.json();
+    if (turn !== session) return null;
+    if (!response.ok || !result.ok || !result.text) return {error:result.message || '对话失败，请检查 AI 对话设置。'};
+    return {text:result.text};
+  });
+}
+
+module.exports = { listen };
