@@ -1,7 +1,6 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const {spawn, execFileSync} = require('node:child_process');
@@ -54,13 +53,19 @@ async function test(tmp) {
   assert.equal(code, 0);
   assert.equal(fs.readFileSync(path.join(channel, 'active'), 'utf8'), version);
   const stateFile = path.join(data, 'standalone-runtime.json');
+  const expected = fs.realpathSync(path.join(channel, version, '小菲桌宠.app', appDir, 'runtime/pet'));
   let state;
+  let pluginRoot;
   for (let i = 0; i < 140; i++) {
-    try { state = JSON.parse(fs.readFileSync(stateFile)); } catch {}
-    if (state?.pluginRoot.startsWith(path.join(channel, version) + path.sep)) break;
+    try {
+      state = JSON.parse(fs.readFileSync(stateFile));
+      pluginRoot = fs.realpathSync(state.pluginRoot);
+    } catch {}
+    if (pluginRoot === expected) break;
     await delay(250);
   }
-  assert(state?.pluginRoot.startsWith(path.join(channel, version) + path.sep), 'No freshly updated host on first launch');
+  assert(state, 'The updated host never created its runtime state file');
+  assert.equal(pluginRoot, expected, 'The host started from an unexpected app bundle');
   const response = await fetch('http://127.0.0.1:' + state.port + '/shutdown', {
     method:'POST', headers:{'x-dsh-pet-token':state.token}
   });
@@ -70,7 +75,8 @@ async function test(tmp) {
   console.log('Cold start fetched, checked, unpacked, verified the signature and ran the new macOS bundle.');
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaofei-update-'));
+// Chromium uses filesystem sockets with a short maximum path on macOS.
+const tmp = fs.realpathSync(fs.mkdtempSync('/tmp/xf-'));
 test(tmp).finally(() => fs.rmSync(tmp, {recursive:true, force:true})).catch(err => {
   console.error(err.message);
   process.exitCode = 1;
