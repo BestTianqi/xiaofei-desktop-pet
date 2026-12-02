@@ -60,6 +60,9 @@
   #messages p { width: fit-content; max-width: 88%; background: #f3e9df; line-height: 1.65; }
   #messages p.mine { margin-left: auto; background: #dfede7; }
   #messages strong { margin-bottom: 2px; }
+  .pet-reply { display: flex; align-items: flex-start; gap: 7px; margin: 0 12px 8px 0; }
+  .pet-reply img { flex: none; width: 34px; height: 34px; object-fit: cover; object-position: center top; border-radius: 50%; background: #f4e5dc; }
+  #messages .pet-reply p { min-width: 0; max-width: none; margin: 0; }
   #chat-status:empty, #choice:empty { display: none; }
   form { align-items: stretch; } textarea { padding: 10px; } textarea:focus-visible, #face-search:focus-visible { outline: 2px solid #327466; }
   #items { grid-template-columns: repeat(auto-fit,minmax(min(168px,100%),1fr)); }

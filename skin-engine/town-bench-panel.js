@@ -210,9 +210,24 @@ document.addEventListener('contextmenu', event => {
   if (document.body.classList.contains('panel')) tab('menu');
 });
 function message(author, text, mine) {
-  const p = document.createElement('p'), label = document.createElement('strong');
-  label.textContent = author; p.append(label, text); if (mine) p.className = 'mine';
-  messages.append(p); messages.scrollTop = messages.scrollHeight;
+  const p = document.createElement('p');
+  if (mine) {
+    const label = document.createElement('strong');
+    label.textContent = author;
+    p.className = 'mine';
+    p.append(label, text);
+    messages.append(p);
+  } else {
+    const row = document.createElement('div'), avatar = document.createElement('img');
+    const outfit = tree.find(item => item.children?.[0]?.action === 'native-face')?.children[0].skin || 'detective';
+    avatar.src = './fei-art/' + outfit + '.png';
+    avatar.alt = author;
+    row.className = 'pet-reply';
+    p.textContent = text;
+    row.append(avatar, p);
+    messages.append(row);
+  }
+  messages.scrollTop = messages.scrollHeight;
   return p;
 }
 const sentenceBreaks = new Intl.Segmenter('zh-CN', {granularity: 'sentence'});
