@@ -1,6 +1,11 @@
-import json,os,subprocess,time,urllib.request
+import hashlib,json,os,subprocess,time,urllib.request,zipfile
 from pathlib import Path
 app=Path('小菲桌宠.app').resolve()
+model=Path('runtime/pet/lib/dialogue/voice-model')
+with zipfile.ZipFile('portable.zip') as portable:
+ for rel in ('小菲_GPT_weights_v2.ckpt','小菲_SoVITS_weights_v2.pth','小菲参考音频/大菲不在，呃这个直播间都是小菲的。.wav'):
+  with (app/'Contents/Resources/app'/model/rel).open('rb') as native, portable.open('小菲桌宠/'+(model/rel).as_posix()) as source:
+   assert hashlib.file_digest(native,'sha256').digest()==hashlib.file_digest(source,'sha256').digest(), rel
 state=Path.home()/'.bigfish-desktop/dsh-pet/standalone-runtime.json'
 proc=subprocess.Popen([str(app/'Contents/MacOS/Electron')],stdout=open('host.log','w'),stderr=subprocess.STDOUT)
 try:

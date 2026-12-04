@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('workbench', {
   close: () => ipcRenderer.send('workbench:close'),
   resize: (phase, edge) => ipcRenderer.send('workbench:resize', phase, edge),
   select: (indices, expected) => ipcRenderer.send('workbench:select', indices, expected),
-  settings: () => ipcRenderer.send('workbench:settings'),
+  settings: section => ipcRenderer.send('workbench:settings', section),
   aiReady: () => ipcRenderer.invoke('workbench:ai-ready'),
   scenes: () => ipcRenderer.invoke('workbench:scenes'),
   chat: text => ipcRenderer.invoke('workbench:chat', text),

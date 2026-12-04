@@ -53,7 +53,8 @@
   #close { border: 0; background: #f0e8de; line-height: 1; }
   nav { background: #eee8df; } nav button[aria-pressed=true] { background: #315952; }
   .section h2 { color: #374c47; }
-  #settings { margin-left: auto; min-height: 32px; font-size: 12px; }
+  .chat-settings { margin-left: auto; display: flex; gap: 5px; }
+  .chat-settings button { min-height: 32px; font-size: 12px; padding: 4px 8px; }
   #messages { padding: 10px 6px; border-block: 1px solid #e6ded3; }
   #messages:empty::before { content: '想跟小菲聊点什么喵？'; display: block; padding: 24px 8px; color: #716963; }
   #messages p { width: fit-content; max-width: 88%; background: #f3e9df; line-height: 1.65; }
@@ -96,7 +97,7 @@
 <header><h1>小菲工作台</h1><button id="close" title="关闭工作台" aria-label="关闭工作台">×</button></header>
 <nav aria-label="工作台"><button data-tab="chat">对话</button><button data-tab="faces">表情</button><button data-tab="clips">名场面</button><button data-tab="menu">菜单</button></nav>
 <section class="page" id="chat">
-<div class="section"><h2>和小菲聊天</h2><button id="settings">AI 对话设置</button></div>
+<div class="section"><h2>和小菲聊天</h2><div class="chat-settings"><button id="settings">AI 对话设置</button><button id="voice-settings" title="GPT-SoVITS 语音设置">语音设置</button></div></div>
 <div id="messages" class="scroll" role="log" aria-label="本次对话"></div>
 <p id="chat-status" role="status"></p>
 <form><textarea maxlength="2000" aria-label="给小菲的消息" placeholder="和小菲说点什么…" rows="2"></textarea><button id="send">发送</button></form>

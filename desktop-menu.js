@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, dialog, powerMonitor, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, powerMonitor, screen, shell } = require('electron');
 const { createReminders } = require('./desktop-reminders.cjs');
 
 const configDir = path.join(process.env.DSH_HOME, 'dsh-pet');
@@ -10,6 +10,7 @@ const launcher = process.env.XIAOFEI_LAUNCHER || path.resolve(path.dirname(proce
 const loginItem = { name: 'XiaofeiDesktop', path: launcher, args: [] };
 const stateLabels = { thinking: '思考中', working: '工作中', result: '已有结果', waiting: '等待中', success: '已完成', error: '出错' };
 let reminders, updateMenu;
+let voiceWindow;
 
 function initializeDesktopMenu(tray) {
   if (reminders) return;
@@ -47,13 +48,56 @@ async function action(callback) {
   }
 }
 
-function openSettings() {
-  return action(state => {
+function openSettings(section, parent) {
+  return action(async state => {
     const url = new URL(state.settingsUrl);
-    if (url.origin !== 'http://127.0.0.1:' + state.port) throw Error('设置页地址无效。');
-    return shell.openExternal(url.href);
+    if (url.origin !== 'http://127.0.0.1:' + state.port || url.pathname !== '/standalone-ai/') throw Error('设置页地址无效。');
+    if (section !== 'voice') return shell.openExternal(url.href);
+    if (voiceWindow && !voiceWindow.isDestroyed()) {
+      if (voiceWindow.isMinimized()) voiceWindow.restore();
+      voiceWindow.show();
+      voiceWindow.focus();
+      return;
+    }
+    const area = (parent ? screen.getDisplayMatching(parent.getBounds()) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
+    const width = Math.min(660, area.width), height = Math.min(800, area.height);
+    const win = new BrowserWindow({
+      title: 'GPT-SoVITS 语音设置', parent, show: false, autoHideMenuBar: true,
+      width, height, x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2),
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'voice-picker.cjs') },
+    });
+    voiceWindow = win;
+    win.setAlwaysOnTop(true, 'floating');
+    if (process.platform !== 'darwin') win.setMenuBarVisibility(false);
+    win.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+    win.webContents.on('will-navigate', event => event.preventDefault());
+    win.on('closed', () => { if (voiceWindow === win) voiceWindow = undefined; });
+    url.searchParams.set('view', 'voice');
+    try {
+      await win.loadURL(url.href);
+      if (!win.isDestroyed()) { win.show(); win.focus(); }
+    } catch {
+      if (!win.isDestroyed()) {
+        win.destroy();
+        throw Error('无法打开本机语音设置，请重新打开工作台再试。');
+      }
+    }
   });
 }
+
+ipcMain.handle('voice-settings:choose', async (event, field) => {
+  if (!voiceWindow || event.sender !== voiceWindow.webContents) return;
+  const filters = {
+    gpt: [{name: 'GPT 权重', extensions: ['ckpt']}],
+    sovits: [{name: 'SoVITS 权重', extensions: ['pth']}],
+    reference: [{name: '参考录音', extensions: ['wav', 'flac', 'mp3', 'm4a', 'ogg', 'aac']}],
+  };
+  if (field !== 'root' && !Object.hasOwn(filters, field)) return;
+  const result = await dialog.showOpenDialog(voiceWindow, field === 'root'
+    ? {title: '选择 GPT-SoVITS 整合包目录', properties: ['openDirectory']}
+    : {title: '选择' + filters[field][0].name, properties: ['openFile'], filters: filters[field]});
+  return result.filePaths[0];
+});
 
 function desktopMenu(tray) {
   initializeDesktopMenu(tray);
@@ -81,6 +125,7 @@ function desktopMenu(tray) {
     { type: 'separator' },
     updateMenu(),
     { label: 'AI 对话设置', click: openSettings },
+    { label: 'GPT-SoVITS 语音设置', click: () => openSettings('voice') },
     { label: '打开配置目录', click: () => shell.openPath(configDir) },
     { type: 'separator' },
     { label: '退出小菲', click: () => action(async state => {

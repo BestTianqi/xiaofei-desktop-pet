@@ -1,0 +1,8 @@
+[hidden] { display: none !important; }
+#voice-form { margin-top: 16px; }
+.voice-path, .voice-actions { display: flex; align-items: center; gap: 8px; }
+.voice-path input { min-width: 0; flex: 1; }
+.voice-path button, #voice-preview { width: auto; color: var(--blue); border: 1px solid var(--blue); background: white; }
+.voice-actions { flex-wrap: wrap; }
+#voice-status { font-size: 14px; color: var(--ink); }
+#voice-player { max-width: 100%; }

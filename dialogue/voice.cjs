@@ -13,17 +13,33 @@ function detectInstall() {
   return candidates.find(validInstall) || '';
 }
 
-const defaults = () => ({ enabled: false, mode: 'managed', root: detectInstall(),
+const modelDir = path.resolve(__dirname, 'voice-model');
+const bundledVoice = {
+  gpt: path.join(modelDir, '小菲_GPT_weights_v2.ckpt'),
+  sovits: path.join(modelDir, '小菲_SoVITS_weights_v2.pth'),
+  reference: path.join(modelDir, '小菲参考音频', '大菲不在，呃这个直播间都是小菲的。.wav'),
+  prompt: '大菲不在，呃这个直播间都是小菲的。',
+};
+const defaults = () => ({ enabled: false, mode: process.platform === 'win32' ? 'managed' : 'external',
+  preset: 'bundled', root: process.platform === 'win32' ? detectInstall() : '',
   url: 'http://127.0.0.1:9880', gpt: '', sovits: '', reference: '', prompt: '' });
 const configFile = () => path.join(process.env.DSH_HOME, 'dsh-pet', 'dialogue-voice.json');
+function presetOf(settings) {
+  if (settings.preset !== undefined) return settings.preset;
+  return settings.gpt || settings.sovits || settings.reference || settings.prompt ? 'custom' : 'service';
+}
 function read() {
-  try { return { ...defaults(), ...JSON.parse(fs.readFileSync(configFile(), 'utf8')) }; }
+  try {
+    const saved = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    return { ...defaults(), ...saved, preset: presetOf(saved) };
+  }
   catch (e) { if (e.code === 'ENOENT') return defaults(); throw e; }
 }
 function validate(input) {
   if (!input || typeof input.enabled !== 'boolean' || !['managed', 'external'].includes(input.mode))
     throw Error('请选择语音服务模式。');
-  const result = { enabled: input.enabled, mode: input.mode };
+  const result = { enabled: input.enabled, mode: input.mode, preset: presetOf(input) };
+  if (!['bundled', 'custom', 'service'].includes(result.preset)) throw Error('请选择语音预设。');
   for (const key of ['root', 'url', 'gpt', 'sovits', 'reference', 'prompt']) {
     if (typeof input[key] !== 'string' || input[key].length > 2048) throw Error('请检查语音设置。');
     result[key] = input[key].trim();
@@ -36,14 +52,28 @@ function validate(input) {
       throw Error('请输入本机 HTTP 服务地址，例如 http://127.0.0.1:9880。');
   } else {
     if (result.enabled && !validInstall(result.root)) throw Error('请选择包含 runtime/python.exe 和 api_v2.py 的整合包目录。');
+  }
+  if (result.mode === 'managed' && result.preset === 'custom') {
     if (Boolean(result.gpt) !== Boolean(result.sovits)) throw Error('请同时填写 GPT 和 SoVITS 权重，或同时留空。');
     for (const key of ['gpt','sovits']) {
       if (result[key] && (!path.isAbsolute(result[key]) || !fs.existsSync(result[key]))) throw Error('找不到权重文件。');
     }
   }
-  if (result.reference && (!path.isAbsolute(result.reference) || !fs.existsSync(result.reference))) throw Error('找不到参考音频。');
-  if (Boolean(result.reference) !== Boolean(result.prompt)) throw Error('自选参考音频时，请同时填写它的中文原文。');
+  if (result.preset === 'custom') {
+    if (result.reference && (!path.isAbsolute(result.reference) || !fs.existsSync(result.reference))) throw Error('找不到参考音频。');
+    if (Boolean(result.reference) !== Boolean(result.prompt)) throw Error('自选参考音频时，请同时填写它的中文原文。');
+  }
   return result;
+}
+
+function resolveVoice(settings) {
+  if (settings.preset === 'custom') return settings;
+  if (settings.preset === 'service') return { ...settings, gpt: '', sovits: '', reference: '', prompt: '' };
+  if (settings.preset !== 'bundled') throw Error('请选择语音预设。');
+  for (const file of [bundledVoice.gpt, bundledVoice.sovits, bundledVoice.reference]) {
+    if (!fs.existsSync(file)) throw Error('内置小菲语音文件缺失，请重新安装桌宠。');
+  }
+  return { ...settings, ...bundledVoice };
 }
 
 let worker;
@@ -58,7 +88,7 @@ function start(settings, cpu = false) {
   if (!validInstall(settings.root)) throw Error('未找到 GPT-SoVITS 整合包。');
   const child = spawn(path.join(settings.root, 'runtime/python.exe'), ['-u', path.join(__dirname, 'run_api.py')], {
     cwd: settings.root, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PATH: settings.root + path.delimiter + process.env.PATH },
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PATH: settings.root + path.delimiter + process.env.PATH },
   });
   const ready = new Promise((resolve, reject) => {
     const timer = setTimeout(() => { child.kill(); reject(Error('语音模型启动超时。')); }, 150000);
@@ -81,6 +111,16 @@ function start(settings, cpu = false) {
   child.stdin.end(JSON.stringify({ gpt: settings.gpt, sovits: settings.sovits, cpu }) + '\n');
   worker = { key, child, ready, cpu };
   return ready;
+}
+
+async function setExternalBundledVoice(base, settings) {
+  for (const weight of ['gpt', 'sovits']) {
+    const url = new URL('/set_' + weight + '_weights', base);
+    url.searchParams.set('weights_path', settings[weight]);
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(120000) });
+    if (!response.ok) throw Error('本机 GPT-SoVITS API v2 无法载入内置 ' + weight.toUpperCase() + ' 权重（HTTP ' + response.status + '）。');
+    await response.arrayBuffer();
+  }
 }
 
 async function requestWav(base, settings, text) {
@@ -108,19 +148,37 @@ async function requestWav(base, settings, text) {
 let busy = false;
 // The workbench holds this request open until playback stops or the window closes.
 const activeDialogues = new Set();
-async function synthesize(settings, text) {
+let dialogueVoice;
+function resetDialogueVoice() {
+  // A single held workbench request identifies the reply currently being read.
+  dialogueVoice = activeDialogues.size === 1 ? { base: '', lastUsed: 0 } : undefined;
+}
+async function synthesize(options, text, preview) {
   if (busy) throw Error('上一条语音正在合成，请稍后再试。');
   busy = true;
   try {
+    const settings = resolveVoice(options);
     const managed = settings.mode === 'managed';
+    const externalBundled = !managed && settings.preset === 'bundled';
+    if (preview || !externalBundled) resetDialogueVoice();
+    const selection = !preview && externalBundled ? dialogueVoice : undefined;
     const base = managed ? await start(settings) : settings.url;
+    const reuseWeights = selection && selection.base === base && Date.now() - selection.lastUsed < 90000;
+    if (externalBundled && !reuseWeights) {
+      await setExternalBundledVoice(base, settings);
+    }
     let data = await requestWav(base, settings, text);
     if (!data && managed && worker && !worker.cpu) {
       data = await requestWav(await start(settings, true), settings, text);
     }
     if (!data) throw Error('语音模型返回了静音，请检查参考音频和可用内存。');
+    if (selection) {
+      selection.base = base;
+      selection.lastUsed = Date.now();
+    }
     return data;
   } catch (e) {
+    resetDialogueVoice();
     if (e.message === 'fetch failed') throw Error('连接语音服务失败，请检查 GPT-SoVITS API 地址和运行状态。');
     throw e;
   } finally { busy = false; }
@@ -131,7 +189,11 @@ async function handle(req, res, pathname) {
   try {
     if (pathname === '/standalone-ai/dialogue-active' && req.method === 'GET') {
       activeDialogues.add(res);
-      res.once('close', () => activeDialogues.delete(res));
+      resetDialogueVoice();
+      res.once('close', () => {
+        activeDialogues.delete(res);
+        resetDialogueVoice();
+      });
       res.writeHead(200, {'Content-Type':'application/octet-stream','Cache-Control':'no-store'});
       res.flushHeaders();
       return;
@@ -147,14 +209,15 @@ async function handle(req, res, pathname) {
       const target = configFile();
       fs.writeFileSync(target + '.tmp', JSON.stringify(next), 'utf8');
       fs.renameSync(target + '.tmp', target);
-      if (!next.enabled || next.mode !== saved.mode || next.root !== saved.root || next.gpt !== saved.gpt || next.sovits !== saved.sovits) stop();
+      resetDialogueVoice();
+      if (!next.enabled || next.mode !== saved.mode || next.preset !== saved.preset || next.root !== saved.root || next.gpt !== saved.gpt || next.sovits !== saved.sovits) stop();
       return json(200, next);
     }
     const preview = pathname === '/standalone-ai/voice-preview';
     if (!preview && !saved.enabled) { res.writeHead(204); res.end(); return; }
     const text = preview ? '你好呀，小菲来陪你聊天了喵。' : input.text;
     if (typeof text !== 'string' || !text.trim() || text.length > 16000) throw Error('没有可朗读的回复。');
-    const wav = await synthesize(preview ? validate(input) : saved, text);
+    const wav = await synthesize(preview ? validate(input) : saved, text, preview);
     res.writeHead(200, {'Content-Type':'audio/wav','Content-Length':wav.length}); res.end(wav);
   } catch (e) { json(400, {error:e.message}); }
 }

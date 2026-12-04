@@ -300,7 +300,7 @@ async function readReply(text, turn) {
   } catch {
     if (turn !== answer) return;
     showText();
-    status.textContent = '朗读失败，已显示文字回复。'; $('#settings').hidden = false;
+    status.textContent = '朗读失败，已显示文字回复。请在语音设置中试听。';
   }
 }
 form.onsubmit = async event => {
@@ -330,7 +330,8 @@ input.onkeydown = event => {
     event.preventDefault(); form.requestSubmit();
   }
 };
-$('#settings').onclick = window.workbench.settings;
+$('#settings').onclick = () => window.workbench.settings('ai');
+$('#voice-settings').onclick = () => window.workbench.settings('voice');
 $('#close').onclick = window.workbench.close;
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;

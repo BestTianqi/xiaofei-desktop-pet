@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 from PIL import Image
+from package_project import MODEL_DIR, install_voice_model
 
 
 HERE = Path(__file__).resolve().parent
@@ -73,7 +74,7 @@ def copy_module_dependencies(package, destination):
     visit(package, destination)
 
 
-def build(package, electron, bundled=None):
+def build(package, electron, bundled=None, voice_model=None):
     pet = RUNTIME / "pet"
     if json.loads((package / "package.json").read_text(encoding="utf-8"))["version"] != "0.3.8":
         raise ValueError("This desktop adaptation targets dsh-pet 0.3.8")
@@ -140,6 +141,7 @@ def build(package, electron, bundled=None):
     install_link(package, pet)
     runpy.run_path(str(HERE / "skin-engine/install.py"))["install"](helper, HERE / "fei-art")
     runpy.run_path(str(HERE / "dialogue/install.py"))["install"](pet)
+    install_voice_model(voice_model or HERE / "小菲桌宠" / MODEL_DIR, OUT)
     shutil.copy2(HERE / "fei-art/CREDITS.txt", OUT / "小菲素材说明.txt")
     shutil.copy2(HERE / "desktop-default.json", RUNTIME)
     shutil.copy2(HERE / "使用说明.txt", OUT)
@@ -162,6 +164,7 @@ if __name__ == "__main__":
     bundled = HERE.parent / "小菲桌宠/runtime"
     vendor = HERE / "vendor/dsh-pet"
     parser.add_argument("--output", type=Path, default=OUT)
+    parser.add_argument("--voice-model", type=Path, help="小菲语音配布 ZIP 或包含权重和参考音频的目录")
     parser.add_argument("--package", type=Path, default=vendor if vendor.is_dir() else dsh / "profiles/web/node_modules/dsh-pet")
     parser.add_argument("--electron", type=Path, default=bundled / "electron" if vendor.is_dir() else dsh / "electron")
     args = parser.parse_args()
@@ -169,4 +172,5 @@ if __name__ == "__main__":
     RUNTIME = OUT / "runtime"
     if OUT.exists() and any(OUT.iterdir()):
         parser.error("请用 --output 选择空目录，避免旧文件混入发行版。")
-    build(args.package.resolve(), args.electron.resolve(), bundled if args.package == vendor else None)
+    model_source = args.voice_model or (bundled.parent / MODEL_DIR if vendor.is_dir() else HERE / "小菲桌宠" / MODEL_DIR)
+    build(args.package.resolve(), args.electron.resolve(), bundled if args.package == vendor else None, model_source)

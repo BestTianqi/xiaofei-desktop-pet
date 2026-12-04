@@ -1,7 +1,10 @@
 """Create a portable release and an editable project from the same clean Windows build."""
 import argparse
+import hashlib
 import json
 import runpy
+import shutil
+import tempfile
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -12,7 +15,41 @@ SHEETS = [f"{key}/{motion}.webp" for key in SKIN["OUTFITS"] for motion in SKIN["
 def face_sheets():
     return [f"{key}/{motion}.webp" for key in SKIN["OUTFITS"]
             for motion in SKIN["native_faces"](ROOT / "fei-motion" / key)[1]]
-MODEL = ["小菲_GPT_weights_v2.ckpt", "小菲_SoVITS_weights_v2.pth", "小菲参考音频/大菲不在，呃这个直播间都是小菲的。.wav"]
+MODEL_DIR = Path("runtime/pet/lib/dialogue/voice-model")
+MODEL = {
+    "小菲_GPT_weights_v2.ckpt": "d953ebd28d7a97b9fb4eeafb22f5510f866d57928a60b5bf452f48ec41b365ab",
+    "小菲_SoVITS_weights_v2.pth": "98d8bc440a00889655b84d0c617e148b43ef40cbc5184241b2bee97ed86a8d66",
+    "小菲参考音频/大菲不在，呃这个直播间都是小菲的。.wav": "30469ed2ecaadf02073f54c6f9c503f6cd7547c76363997e5a4293f7556f5ba1",
+}
+
+
+def verify_voice_model(directory):
+    for name, expected in MODEL.items():
+        with (directory / name).open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != expected:
+                raise ValueError(f"语音模型文件校验失败：{name}")
+
+
+def install_voice_model(source, payload):
+    target = payload / MODEL_DIR
+    if source.resolve() == target.resolve():
+        verify_voice_model(target)
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+        staged = Path(scratch)
+        if source.is_file():
+            with ZipFile(source, metadata_encoding="gbk") as archive:
+                for name in MODEL:
+                    archive.extract(name, staged)
+        else:
+            for name in MODEL:
+                (staged / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source / name, staged / name)
+        verify_voice_model(staged)
+        for name in MODEL:
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            (staged / name).replace(target / name)
 
 
 def files(directory):
@@ -20,6 +57,9 @@ def files(directory):
 
 
 def check_payload(payload):
+    verify_voice_model(payload / MODEL_DIR)
+    if set(files(payload / MODEL_DIR)) != set(MODEL):
+        raise ValueError("内置语音目录应仅包含小菲的两份权重和配套参考音频")
     helper = payload / "runtime/pet/runtime/electron-helper"
     if not (payload / "小菲桌宠.exe").is_file() or not (helper / "town-bench.js").is_file():
         raise ValueError("缺少启动程序或工作台")
@@ -52,7 +92,8 @@ def sources():
                 "desktop-reminders.cjs", "使用说明.txt", "fei-art/CREDITS.txt", "fei-art/侦探小菲.ico")
     for name in ("main.cjs", "build_macos.py", "mac_smoke.py", "pet.icns"):
         yield "macos/" + name
-    for name in ("install.py", "voice.cjs", "reference.wav", "settings.html", "settings.js", "run_api.py", "taffy-persona.txt"):
+    for name in ("install.py", "voice.cjs", "reference.wav", "settings.html", "settings.js", "settings.css",
+                 "voice-picker.cjs", "run_api.py", "taffy-persona.txt"):
         yield "dialogue/" + name
     for name in ("install.py", "standalone_assets.py", "skin-main.js", "skin-renderer.js", "skin-hit.js", "skin.css",
                  "town-bench.js", "town-bench.html", "town-bench-preload.cjs", "town-bench-panel.js"):
@@ -82,6 +123,8 @@ def write_archive(output, entries):
 
 
 def package(payload, vendor, model, output):
+    if model:
+        install_voice_model(model, payload)
     check_payload(payload)
     if json.loads((vendor / "package.json").read_text("utf-8"))["version"] != "0.3.8":
         raise ValueError("上游构建输入必须是 dsh-pet 0.3.8")
@@ -91,7 +134,6 @@ def package(payload, vendor, model, output):
     upstream = ["LICENSE", "package.json", "lib/standalone.js",
                 *("runtime/" + name for name in files(vendor / "runtime"))]
     project.extend((vendor / name, "源码/vendor/dsh-pet/" + name) for name in upstream)
-    project.extend((model / name, "专用语音模型/" + name) for name in MODEL)
     guide = ROOT / "项目说明.md"
     project.append((guide if guide.exists() else ROOT.parent / guide.name, guide.name))
     for source, name in project:
@@ -105,7 +147,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--payload", type=Path, required=True)
     parser.add_argument("--vendor", type=Path, required=True)
-    parser.add_argument("--voice-model", type=Path, required=True)
+    parser.add_argument("--voice-model", type=Path, help="可选：导入原始配布 ZIP 或解压目录")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
-    package(args.payload.resolve(), args.vendor.resolve(), args.voice_model.resolve(), args.output_dir.resolve())
+    package(args.payload.resolve(), args.vendor.resolve(), args.voice_model, args.output_dir.resolve())

@@ -218,8 +218,8 @@ function listen(hostRequest, getSize, saveSize) {
     if (leaf?.action === 'native-face' && (leaf.skin !== expected?.skin || leaf.expression !== expected?.expression)) return;
     if (leaf && !leaf.children) owner.send('workbench:command', leaf);
   });
-  ipcMain.on('workbench:settings', event => {
-    if (inPanel(event)) require('./desktop-menu.js').openSettings();
+  ipcMain.on('workbench:settings', (event, section) => {
+    if (inPanel(event)) require('./desktop-menu.js').openSettings(section === 'voice' ? 'voice' : 'ai', window);
   });
   ipcMain.handle('workbench:ai-ready', async event => {
     if (!inPanel(event)) return false;

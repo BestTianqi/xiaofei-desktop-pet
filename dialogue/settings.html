@@ -1,23 +1,31 @@
 <form id="voice-form">
-<fieldset><legend>GPT-SoVITS 对话语音</legend>
+<fieldset><legend>对话语音</legend>
 <label class="check"><input id="voice-enabled" type="checkbox">朗读小菲的 AI 回复</label>
-<label for="voice-mode">语音服务</label>
-<select id="voice-mode"><option value="managed">由桌宠启动本机整合包</option><option value="external">连接已运行的本机 API v2</option></select>
+<label for="voice-preset">声音预设</label>
+<select id="voice-preset"><option value="bundled">小菲 · 内置专用模型</option><option value="custom">自定义声音</option><option value="service">服务默认模型</option></select>
+<p class="hint" id="voice-preset-note"></p>
+<div id="voice-custom" hidden>
+<div id="voice-weights">
+<label for="voice-gpt">GPT 权重（.ckpt）</label>
+<div class="voice-path"><input id="voice-gpt" spellcheck="false"><button data-pick="gpt" type="button" hidden>选文件</button></div>
+<label for="voice-sovits">SoVITS 权重（.pth）</label>
+<div class="voice-path"><input id="voice-sovits" spellcheck="false"><button data-pick="sovits" type="button" hidden>选文件</button></div>
+</div>
+<label for="voice-reference">中文参考录音（3–10 秒）</label>
+<div class="voice-path"><input id="voice-reference" spellcheck="false" placeholder="音频文件完整路径"><button data-pick="reference" type="button" hidden>选文件</button></div>
+<label for="voice-prompt">录音原文</label><input id="voice-prompt" placeholder="逐字填写录音中说的话">
+</div></fieldset>
+<fieldset><legend>GPT-SoVITS 服务</legend>
+<label for="voice-mode">启动方式</label>
+<select id="voice-mode"><option value="managed">由桌宠启动整合包（Windows）</option><option value="external">连接正在运行的本机 API v2</option></select>
 <div id="voice-managed">
-<label for="voice-root">GPT-SoVITS 整合包目录</label><input id="voice-root" spellcheck="false">
-<details><summary>使用专用角色权重</summary>
-<p class="hint">留空时使用整合包配置的模型。使用小菲配布时，填写解压后的两个权重路径。</p>
-<label for="voice-gpt">GPT 权重（.ckpt）</label><input id="voice-gpt" spellcheck="false">
-<label for="voice-sovits">SoVITS 权重（.pth）</label><input id="voice-sovits" spellcheck="false">
-<p><a href="https://www.bilibili.com/video/BV1pzHveSEbj/" target="_blank" rel="noreferrer">查看小菲模型作者的配布页</a></p>
-</details></div>
-<div id="voice-external" hidden><label for="voice-url">API v2 基础地址</label><input id="voice-url" spellcheck="false"></div>
-<details><summary>参考音频</summary><p class="hint">默认使用小菲的原声「太棒了，好有成就感呀！」。也可以指定 3–10 秒的中文录音。</p>
-<label for="voice-reference">音频文件完整路径</label><input id="voice-reference" spellcheck="false">
-<label for="voice-prompt">录音中说的话</label><input id="voice-prompt"></details>
+<label for="voice-root">整合包目录</label>
+<div class="voice-path"><input id="voice-root" spellcheck="false" placeholder="包含 api_v2.py 的目录"><button data-pick="root" type="button" hidden>选目录</button></div></div>
+<div id="voice-external" hidden><label for="voice-url">本机 API 地址</label>
+<input id="voice-url" spellcheck="false" placeholder="http://127.0.0.1:9880"></div>
 </fieldset>
-<button type="button" id="voice-preview" disabled>合成试听</button>
-<button type="submit" id="voice-save" disabled>保存语音设置</button>
-<p role="status" aria-live="polite" id="voice-status"></p>
+<div class="voice-actions"><button type="button" id="voice-preview" disabled>合成试听</button>
+<button type="submit" id="voice-save" disabled>保存语音设置</button></div>
+<p role="status" aria-live="polite" id="voice-status">正在读取语音设置…</p>
 <audio id="voice-player" controls hidden></audio>
 </form>

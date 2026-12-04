@@ -50,6 +50,8 @@ def install(pet):
     text = replace(text, '<legend>模型连接</legend>', '<legend>模型连接</legend><button type="button" id="deepseek-preset">使用 DeepSeek 官方接口</button>')
     text = replace(text, '例如 deepseek-chat', '例如 deepseek-flash')
     text = replace(text, '</noscript></main>', '</noscript>' + (HERE / "settings.html").read_text(encoding="utf-8") + '</main>')
+    text = replace(text, "  const token = new URLSearchParams(location.hash", "  const voiceOnly = new URLSearchParams(location.search).get('view') === 'voice';\n  const token = new URLSearchParams(location.hash")
+    text = replace(text, "const settingsStyle = `", "const settingsStyle = `\n" + (HERE / "settings.css").read_text(encoding="utf-8"))
     text = replace(text, '  if (!token) { message(', (HERE / "settings.js").read_text(encoding="utf-8") + '\n  if (!token) { message(')
     text = replace(text, "style-src 'self'; connect-src", "style-src 'self'; media-src blob:; connect-src")
     text = replace(text, 'if (pathname === "/standalone-ai/test") {', '''if (["/standalone-ai/voice", "/standalone-ai/voice-preview", "/standalone-ai/voice-speak", "/standalone-ai/dialogue-active"].includes(pathname)) {
@@ -80,6 +82,7 @@ def install(pet):
     text = replace(text, 'publishWhisper(petId).catch(() => {});', 'publishWhisper(petId, true).catch(() => {});')
     host.write_text(install_chat_persona(text), encoding="utf-8")
     helper = pet / "runtime/electron-helper"
+    shutil.copy2(HERE / "voice-picker.cjs", helper / "voice-picker.cjs")
     events = helper / "events.js"
     text = replace(events.read_text(encoding="utf-8"), "if (said.kind === 'clear')",
                    "if (leaf.data?.automatic && s.wardrobe?.dialogueBusy) continue;\n    if (said.kind === 'clear')")

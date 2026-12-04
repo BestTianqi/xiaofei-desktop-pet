@@ -63,3 +63,8 @@ https://store.steampowered.com/app/3186040/?l=schinese
 《关注塔菲谢谢喵》桌宠舞蹈
 动作来源：永雏塔菲。动作转换：ARonisc。四套公开配布模型的舞蹈均从用户提供的“关注塔菲谢谢喵.vmd”渲染，音频取自同一配布包中的“关注塔菲谢谢喵.wav”。
 副歌短舞使用完整舞蹈的 43.80 至 73.33 秒，从第一轮副歌起唱前一直跳到收尾应答结束。独立点播的“关注塔菲谢谢喵！”取自同一 WAV 的 53.30 至 54.60 秒。
+小菲 GPT-SoVITS 专用语音
+配布投稿：《AI小菲语音 | GPT-SoVITS》，投稿人：用户举报。
+https://www.bilibili.com/video/BV1pzHveSEbj/
+应用内置《小菲_GPT-SoVITS.zip》中的 GPT v2 和 SoVITS v2 权重，参考音频选用“大菲不在，呃这个直播间都是小菲的。”。语音合成使用用户配置的 GPT-SoVITS 服务。
+
