@@ -68,3 +68,7 @@ https://store.steampowered.com/app/3186040/?l=schinese
 https://www.bilibili.com/video/BV1pzHveSEbj/
 应用内置《小菲_GPT-SoVITS.zip》中的 GPT v2 和 SoVITS v2 权重，参考音频选用“大菲不在，呃这个直播间都是小菲的。”。语音合成使用用户配置的 GPT-SoVITS 服务。
 
+
+Windows 语音引擎安装工具
+7-Zip reduced console 26.06（7zr.exe）由 Igor Pavlov 编写，以公有领域形式提供，用于解压官方语音整合包。
+https://www.7-zip.org/download.html

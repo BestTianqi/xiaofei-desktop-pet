@@ -16,6 +16,12 @@
 <label for="voice-prompt">录音原文</label><input id="voice-prompt" placeholder="逐字填写录音中说的话">
 </div></fieldset>
 <fieldset><legend>GPT-SoVITS 服务</legend>
+<div id="voice-installer" hidden>
+<button id="voice-install" type="button" disabled>一键安装并启动</button>
+<p class="hint">已有整合包会直接使用。首次下载约 6.75 GB，建议预留 21 GB 空间。启动成功后启用小菲专用语音并播放试听。</p>
+<p id="voice-install-status" role="status" aria-live="polite"></p>
+<div id="voice-download" hidden><progress id="voice-progress" aria-label="整合包下载进度"></progress><span id="voice-bytes"></span></div>
+</div>
 <label for="voice-mode">启动方式</label>
 <select id="voice-mode"><option value="managed">由桌宠启动整合包（Windows）</option><option value="external">连接正在运行的本机 API v2</option></select>
 <div id="voice-managed">

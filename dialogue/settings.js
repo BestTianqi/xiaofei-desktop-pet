@@ -1,8 +1,25 @@
 const voiceFields = ['preset', 'mode', 'root', 'url', 'gpt', 'sovits', 'reference', 'prompt'];
 const voice = key => get('voice-' + key);
+let savedVoice, installing = false, savingVoice = false, previewingVoice = false;
+function refreshVoiceActions() {
+  voice('preview').disabled = !savedVoice || installing || previewingVoice;
+  voice('save').disabled = !savedVoice || installing || savingVoice;
+}
 function voiceOptions() {
   return { enabled: voice('enabled').checked,
     ...Object.fromEntries(voiceFields.map(key => [key, voice(key).value.trim()])) };
+}
+async function readVoiceSettings() {
+  const settings = await (await voiceRequest('voice')).json();
+  const current = voiceOptions();
+  for (const key of [...voiceFields, 'enabled']) {
+    if (savedVoice && current[key] !== savedVoice[key]) continue;
+    if (key === 'enabled') voice(key).checked = settings.enabled;
+    else voice(key).value = settings[key] ?? (key === 'preset' ? 'bundled' : '');
+  }
+  savedVoice = settings;
+  showVoiceMode();
+  refreshVoiceActions();
 }
 function showVoiceMode() {
   const managed = voice('mode').value === 'managed';
@@ -50,35 +67,90 @@ for (const button of document.querySelectorAll('[data-pick]')) {
 }
 voice('form').onsubmit = async event => {
   event.preventDefault();
-  voice('save').disabled = true;
+  if (installing || savingVoice) return;
+  savingVoice = true;
+  refreshVoiceActions();
   try {
-    await voiceRequest('voice', voiceOptions());
+    savedVoice = await (await voiceRequest('voice', voiceOptions())).json();
     voice('status').textContent = '语音设置已保存。';
   } catch (e) { voice('status').textContent = e.message; }
-  finally { voice('save').disabled = false; }
+  finally { savingVoice = false; refreshVoiceActions(); }
 };
-voice('preview').onclick = async () => {
-  voice('preview').disabled = true;
-  voice('status').textContent = '正在合成，首次载入模型可能需要一两分钟。';
+async function playVoiceSample(response) {
+  const data = await response.blob();
   const player = voice('player');
   player.pause();
+  if (player.src) URL.revokeObjectURL(player.src);
+  player.src = URL.createObjectURL(data);
+  player.hidden = false;
+  await player.play().catch(() => {});
+}
+voice('preview').onclick = async () => {
+  previewingVoice = true;
+  refreshVoiceActions();
+  voice('status').textContent = '正在合成，首次载入模型可能需要一两分钟。';
+  voice('player').pause();
   try {
-    const data = await (await voiceRequest('voice-preview', voiceOptions())).blob();
-    if (player.src) URL.revokeObjectURL(player.src);
-    player.src = URL.createObjectURL(data);
-    player.hidden = false;
+    await playVoiceSample(await voiceRequest('voice-preview', voiceOptions()));
     voice('status').textContent = '试听已生成。';
-    await player.play().catch(() => {});
   } catch (e) { voice('status').textContent = e.message; }
-  finally { voice('preview').disabled = false; }
+  finally { previewingVoice = false; refreshVoiceActions(); }
 };
-if (token) voiceRequest('voice').then(r => r.json()).then(settings => {
-  voiceFields.forEach(key => { voice(key).value = settings[key] ?? (key === 'preset' ? 'bundled' : ''); });
-  voice('enabled').checked = settings.enabled;
-  showVoiceMode();
+const activePhases = ['downloading', 'verifying', 'extracting', 'starting'];
+const installLabels = {downloading:'正在下载整合包', verifying:'正在校验整合包', extracting:'正在解压整合包',
+  starting:'正在启动并合成试听', ready:'小菲语音已就绪。', error:'安装失败，请重试。'};
+function showInstallState(state) {
+  voice('installer').hidden = !state.supported;
+  installing = state.supported && activePhases.includes(state.phase);
+  refreshVoiceActions();
+  voice('install').disabled = installing;
+  voice('install').textContent = installing ? '正在安装并启动…' : state.phase === 'error' ? '重试安装并启动' : '一键安装并启动';
+  const status = state.message || installLabels[state.phase] || '';
+  if (voice('install-status').textContent !== status) voice('install-status').textContent = status;
+  voice('download').hidden = state.phase !== 'downloading';
+  if (state.phase === 'downloading') {
+    const received = Math.max(0, Number(state.received) || 0), total = Number(state.total);
+    const size = bytes => (bytes / 1e9).toFixed(2) + ' GB';
+    if (total > 0) {
+      voice('progress').max = total;
+      voice('progress').value = received;
+    } else voice('progress').removeAttribute('value');
+    voice('bytes').textContent = size(received) + (total > 0 ? ' / ' + size(total) : '');
+  }
+}
+async function checkInstall(start = false) {
+  const wasActive = installing;
+  try {
+    if (start) {
+      installing = true;
+      refreshVoiceActions();
+      voice('install').disabled = true;
+      voice('install-status').textContent = '正在检查已有整合包…';
+    }
+    const body = start ? {root: voice('root').value.trim()} : undefined;
+    const state = await (await voiceRequest('voice-install', body)).json();
+    showInstallState(state);
+    if (!state.supported) return;
+    if (installing) { setTimeout(checkInstall, 1000); return; }
+    if (state.phase === 'ready' && (wasActive || start)) {
+      await readVoiceSettings();
+      await playVoiceSample(await voiceRequest('voice-install-preview'));
+    }
+  } catch (e) {
+    voice('install-status').textContent = e.message;
+    if (installing && !start) { setTimeout(checkInstall, 2000); return; }
+    installing = false;
+    refreshVoiceActions();
+    voice('install').disabled = false;
+  }
+}
+voice('install').onclick = () => checkInstall(true);
+if (token) readVoiceSettings().then(() => {
   voice('status').textContent = '';
-  voice('preview').disabled = voice('save').disabled = false;
-}).catch(e => { voice('status').textContent = e.message; });
+}).catch(e => { voice('status').textContent = e.message; }).finally(() => {
+  if (navigator.platform.startsWith('Win')) voice('installer').hidden = false;
+  checkInstall();
+});
 else voice('status').textContent = '请从小菲工作台重新打开语音设置。';
 if (voiceOnly) return;
 get('deepseek-preset').onclick = () => {

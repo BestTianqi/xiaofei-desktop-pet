@@ -43,7 +43,7 @@ def install_chat_persona(text):
 def install(pet):
     directory = pet / "lib/dialogue"
     directory.mkdir(exist_ok=True)
-    for name in ("voice.cjs", "run_api.py", "reference.wav"):
+    for name in ("voice.cjs", "engine-install.cjs", "7zr.exe", "run_api.py", "reference.wav"):
         shutil.copy2(HERE / name, directory / name)
     host = pet / "lib/standalone.js"
     text = host.read_text(encoding="utf-8")
@@ -54,7 +54,7 @@ def install(pet):
     text = replace(text, "const settingsStyle = `", "const settingsStyle = `\n" + (HERE / "settings.css").read_text(encoding="utf-8"))
     text = replace(text, '  if (!token) { message(', (HERE / "settings.js").read_text(encoding="utf-8") + '\n  if (!token) { message(')
     text = replace(text, "style-src 'self'; connect-src", "style-src 'self'; media-src blob:; connect-src")
-    text = replace(text, 'if (pathname === "/standalone-ai/test") {', '''if (["/standalone-ai/voice", "/standalone-ai/voice-preview", "/standalone-ai/voice-speak", "/standalone-ai/dialogue-active"].includes(pathname)) {
+    text = replace(text, 'if (pathname === "/standalone-ai/test") {', '''if (["/standalone-ai/voice", "/standalone-ai/voice-preview", "/standalone-ai/voice-speak", "/standalone-ai/dialogue-active", "/standalone-ai/voice-install", "/standalone-ai/voice-install-preview"].includes(pathname)) {
             require("./dialogue/voice.cjs").handle(req, res, pathname).catch(error => fail(res, error, options.logger));
             return;
         }

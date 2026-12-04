@@ -6,3 +6,8 @@
 .voice-actions { flex-wrap: wrap; }
 #voice-status { font-size: 14px; color: var(--ink); }
 #voice-player { max-width: 100%; }
+#voice-installer { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+#voice-install-status { margin: 8px 0 0; font-size: 14px; }
+#voice-install-status:empty { display: none; }
+#voice-download { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
+#voice-progress { min-width: 40px; max-width: 100%; flex: 1; accent-color: var(--blue); }

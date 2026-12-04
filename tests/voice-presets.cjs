@@ -63,6 +63,9 @@ test('bundled, service and legacy presets through the local API', async t => {
   const post = (route, body) => fetch(base + route, { method: 'POST', body: JSON.stringify(body) });
   const getVoice = async () => (await fetch(base + 'voice')).json();
   const fresh = await getVoice();
+  assert.equal((await (await fetch(base + 'voice-install')).json()).supported, false);
+  assert.equal((await (await post('voice-install', {root:''})).json()).phase, 'idle');
+  assert.equal((await fetch(base + 'voice-install-preview')).status, 409);
   assert.equal(fresh.mode, 'external');
   assert.equal(fresh.preset, 'bundled');
   assert.equal(fresh.enabled, false);
@@ -162,4 +165,52 @@ test('bundled, service and legacy presets through the local API', async t => {
       assert.deepEqual(paths(), loadAndSpeak);
     } finally { hold.abort(); }
   });
+});
+
+test('one background install reports progress, preserves preferences on failure and can be retried', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pet-voice-install-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  process.env.DSH_HOME = home;
+  delete process.env.GPT_SOVITS_HOME;
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  Object.defineProperty(process, 'arch', { value: 'x64' });
+  const exists = fs.existsSync;
+  t.mock.method(fs, 'existsSync', file => file !== 'D:/GPT_SOVITS' && exists(file));
+  const data = path.join(home, 'dsh-pet');
+  fs.mkdirSync(data);
+  const config = path.join(data, 'dialogue-voice.json');
+  const legacy = '{"enabled":false,"mode":"external","root":"","url":"http://localhost:9000","reference":"my.wav"}';
+  fs.writeFileSync(config, legacy);
+  const engine = path.join(home, 'engine-install.cjs');
+  fs.writeFileSync(engine, '');
+  let attempts = 0, report, fail;
+  require(engine).ensureEngine = progress => {
+    attempts++;
+    report = progress;
+    report({ phase: 'downloading', received: 100, total: 200, message: '下载中' });
+    return new Promise((_resolve, reject) => { fail = reject; });
+  };
+  const moduleFile = path.join(home, 'voice.cjs');
+  fs.copyFileSync(path.join(__dirname, '../dialogue/voice.cjs'), moduleFile);
+  const voice = require(moduleFile);
+  const server = http.createServer((req, res) => voice.handle(req, res, req.url));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = 'http://127.0.0.1:' + server.address().port + '/standalone-ai/voice-install';
+  const post = () => fetch(url, { method: 'POST', body: '{"root":""}' });
+  const get = async () => (await fetch(url)).json();
+  assert.equal((await (await post()).json()).phase, 'downloading');
+  assert.equal((await (await post()).json()).phase, 'downloading');
+  assert.equal(attempts, 1);
+  for (const phase of ['verifying', 'extracting']) {
+    report({ phase, received: 200, total: 200, message: phase });
+    assert.deepEqual(await get(), { supported: true, phase, received: 200, total: 200, message: phase });
+  }
+  fail(Error('模拟解压失败'));
+  assert.equal((await get()).message, '模拟解压失败');
+  assert.equal(fs.readFileSync(config, 'utf8'), legacy);
+  assert.equal((await (await post()).json()).phase, 'downloading');
+  assert.equal(attempts, 2);
+  fail(Error('模拟重试终止'));
+  assert.equal((await get()).phase, 'error');
 });

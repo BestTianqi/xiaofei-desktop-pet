@@ -6,7 +6,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
-const {app, BrowserWindow, dialog} = require('electron');
+const {app, BrowserWindow, dialog, net} = require('electron');
 
 const runtime = process.env.XIAOFEI_RUNTIME || path.resolve(__dirname, '../小菲桌宠/runtime');
 const helper = path.join(runtime, 'pet/runtime/electron-helper');
@@ -102,6 +102,58 @@ async function test() {
     await open();
     const reopened = await until('Settings did not reopen', () => findWindow('GPT-SoVITS 语音设置'));
     await until('Saved choices did not reload', () => reopened.webContents.executeJavaScript("document.getElementById('voice-preset').value === 'service'"));
+    if (process.platform === 'win32') {
+      // The installer transport is simulated. Voice settings, workbench IPC, rendering and WAV playback stay real.
+      let phase = 'idle', installCalls = 0, previewCalls = 0;
+      const engine = path.join(home, 'test-engine');
+      const session = bench.webContents.session;
+      session.protocol.handle('http', async request => {
+        const route = new URL(request.url).pathname;
+        if (route === '/standalone-ai/voice-install') {
+          if (request.method === 'POST') {
+            const options = await request.json();
+            assert.equal(options.root, engine);
+            phase = ++installCalls === 1 ? 'error' : 'downloading';
+          }
+          return Response.json({supported:true, phase, message:'UI fixture ' + phase, received:31000, total:90000});
+        }
+        if (route === '/standalone-ai/voice-install-preview') {
+          previewCalls++;
+          return new Response(sample, {headers:{'content-type':'audio/wav'}});
+        }
+        return net.fetch(request, {bypassCustomProtocolHandlers:true});
+      });
+      let panel = reopened;
+      const inspect = code => panel.webContents.executeJavaScript(code);
+      async function reopen() {
+        panel.close();
+        await open();
+        panel = await until('Installer window failed to reopen', () => findWindow('GPT-SoVITS 语音设置'));
+      }
+      try {
+        await reopen();
+        await until('Fixture installer did not load', () => inspect("document.getElementById('voice-install-status').textContent === 'UI fixture idle'"));
+        assert(await inspect("document.getElementById('voice-mode').value === 'external' && !!document.getElementById('voice-install').offsetWidth"));
+        await inspect("document.getElementById('voice-root').value = " + JSON.stringify(engine));
+        await inspect("document.getElementById('voice-install').click()");
+        await until('Installer retry unavailable', () => inspect("document.getElementById('voice-install').textContent.includes('重试')"));
+        await inspect("document.getElementById('voice-install').click()");
+        await until('Download progress did not render', () => inspect("document.getElementById('voice-progress').value === 31000"));
+        await reopen();
+        await until('Active installation was lost on reopen', () => inspect("document.getElementById('voice-install').disabled && !document.getElementById('voice-download').hidden"));
+        await inspect("document.getElementById('voice-url').value = 'http://localhost:9123'");
+        fs.writeFileSync(path.join(data, 'dialogue-voice.json'), JSON.stringify({...saved, mode:'managed', root:engine, enabled:true, preset:'bundled'}));
+        phase = 'ready';
+        await until('Cached install preview did not play', () => inspect("document.getElementById('voice-player').currentTime > 0"));
+        assert(await inspect("document.getElementById('voice-preset').value === 'bundled' && document.getElementById('voice-enabled').checked && document.getElementById('voice-mode').value === 'managed' && document.getElementById('voice-url').value === 'http://localhost:9123'"));
+        await reopen();
+        await until('Completed state missing on reopen', () => inspect("document.getElementById('voice-install-status').textContent === 'UI fixture ready'"));
+        assert(await inspect("document.getElementById('voice-player').hidden"));
+        assert.equal(previewCalls, 1);
+        assert.equal(installCalls, 2);
+      } finally { session.protocol.unhandle('http'); }
+      console.log('Installer retry, progress, background reopening, merged drafts and a single automatic WAV playback passed.');
+    }
     assert.equal(aiSettingsRequests, 0);
     console.log('Electron workbench, authenticated voice window, draft retention, save/reopen and playable API preview passed.');
   } finally {

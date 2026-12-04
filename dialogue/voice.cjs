@@ -24,6 +24,12 @@ const defaults = () => ({ enabled: false, mode: process.platform === 'win32' ? '
   preset: 'bundled', root: process.platform === 'win32' ? detectInstall() : '',
   url: 'http://127.0.0.1:9880', gpt: '', sovits: '', reference: '', prompt: '' });
 const configFile = () => path.join(process.env.DSH_HOME, 'dsh-pet', 'dialogue-voice.json');
+function save(settings) {
+  const target = configFile();
+  fs.writeFileSync(target + '.tmp', JSON.stringify(settings), 'utf8');
+  fs.renameSync(target + '.tmp', target);
+  resetDialogueVoice();
+}
 function presetOf(settings) {
   if (settings.preset !== undefined) return settings.preset;
   return settings.gpt || settings.sovits || settings.reference || settings.prompt ? 'custom' : 'service';
@@ -184,8 +190,44 @@ async function synthesize(options, text, preview) {
   } finally { busy = false; }
 }
 
+const previewText = '你好呀，小菲来陪你聊天了喵。';
+const installSupported = process.platform === 'win32' && process.arch === 'x64';
+const idleInstall = () => ({ supported: installSupported, phase: 'idle', received: 0, total: 0,
+  message: installSupported ? '可以安装并启用小菲语音。' : '一键安装适用于 Windows x64。' });
+let installState = idleInstall();
+let installing = false;
+let installPreview;
+async function installVoice(requestedRoot, saved) {
+  installing = true;
+  installPreview = undefined;
+  installState = { ...idleInstall(), phase: 'starting', message: '正在检查本机语音引擎。' };
+  try {
+    let root = [requestedRoot, saved.root].find(validInstall) || detectInstall();
+    if (!root) {
+      root = await require('./engine-install.cjs').ensureEngine(progress => {
+        installState = { ...installState, ...progress };
+      });
+    }
+    if (!validInstall(root)) throw Error('语音引擎文件不完整，请重试安装。');
+    root = path.resolve(root);
+    installState = { ...installState, root, phase: 'starting', message: '正在启动内置小菲模型并合成试听。' };
+    const next = { ...saved, root, enabled: true, mode: 'managed', preset: 'bundled' };
+    const wav = await synthesize(next, previewText, true);
+    save(next);
+    installPreview = wav;
+    installState = { ...installState, phase: 'ready', message: '小菲语音已启用，可以播放试听。' };
+  } catch (error) {
+    stop();
+    installState = { ...installState, phase: 'error', message: error.message };
+  } finally { installing = false; }
+}
+
 async function handle(req, res, pathname) {
-  function json(code, value) { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify(value)); }
+  function json(code, value) { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}); res.end(JSON.stringify(value)); }
+  function audio(wav) {
+    res.writeHead(200, {'Content-Type':'audio/wav','Content-Length':wav.length,'Cache-Control':'no-store'});
+    res.end(wav);
+  }
   try {
     if (pathname === '/standalone-ai/dialogue-active' && req.method === 'GET') {
       activeDialogues.add(res);
@@ -198,27 +240,46 @@ async function handle(req, res, pathname) {
       res.flushHeaders();
       return;
     }
-    const saved = read();
-    if (pathname === '/standalone-ai/voice' && req.method === 'GET') return json(200, saved);
+    const installer = pathname === '/standalone-ai/voice-install';
+    if (installer && req.method === 'GET') return json(200, installState);
+    if (pathname === '/standalone-ai/voice-install-preview') {
+      if (req.method !== 'GET') return json(405, {error:'请使用 GET 获取试听。'});
+      if (!installPreview) return json(409, {error:'小菲语音试听尚未就绪。'});
+      return audio(installPreview);
+    }
+    if (pathname === '/standalone-ai/voice' && req.method === 'GET') return json(200, read());
     if (req.method !== 'POST') return json(405, {error:'需要 POST 请求。'});
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (installer) {
+      if (installing || !installSupported) return json(200, installState);
+      if (typeof input?.root !== 'string' || input.root.length > 2048) throw Error('请检查整合包目录。');
+      const root = input.root.trim();
+      if (worker && installState.phase === 'ready' && (!root || root === installState.root)) return json(200, installState);
+      if (busy) return json(409, { ...installState, error:'正在合成语音，请在播报后重试。' });
+      void installVoice(root, read());
+      return json(200, installState);
+    }
+    if (installing) {
+      if (pathname === '/standalone-ai/voice-speak') { res.writeHead(204); res.end(); return; }
+      return json(409, {error:'正在安装并验证语音引擎，请稍后再试。'});
+    }
+    const saved = read();
     if (pathname === '/standalone-ai/voice') {
       const next = validate(input);
-      const target = configFile();
-      fs.writeFileSync(target + '.tmp', JSON.stringify(next), 'utf8');
-      fs.renameSync(target + '.tmp', target);
-      resetDialogueVoice();
+      save(next);
+      installState = idleInstall();
+      installPreview = undefined;
       if (!next.enabled || next.mode !== saved.mode || next.preset !== saved.preset || next.root !== saved.root || next.gpt !== saved.gpt || next.sovits !== saved.sovits) stop();
       return json(200, next);
     }
     const preview = pathname === '/standalone-ai/voice-preview';
     if (!preview && !saved.enabled) { res.writeHead(204); res.end(); return; }
-    const text = preview ? '你好呀，小菲来陪你聊天了喵。' : input.text;
+    const text = preview ? previewText : input.text;
     if (typeof text !== 'string' || !text.trim() || text.length > 16000) throw Error('没有可朗读的回复。');
     const wav = await synthesize(preview ? validate(input) : saved, text, preview);
-    res.writeHead(200, {'Content-Type':'audio/wav','Content-Length':wav.length}); res.end(wav);
+    audio(wav);
   } catch (e) { json(400, {error:e.message}); }
 }
 module.exports = { handle, stop, dialogueActive: () => activeDialogues.size > 0 };
