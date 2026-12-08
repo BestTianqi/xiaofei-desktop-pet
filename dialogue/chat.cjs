@@ -1,6 +1,9 @@
 'use strict';
 
 const { once } = require('node:events');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createHash, randomUUID } = require('node:crypto');
 
 const maxImages = 4;
 const maxBytes = 8 * 1024 * 1024;
@@ -17,6 +20,7 @@ function imageType(bytes) {
 
 function validateInput(parsed, workbenchRoute) {
   const workbench = workbenchRoute && parsed.presentInWorkbench === true;
+  const conversationId = validateConversation(parsed.conversationId, workbench);
   const images = parsed.images === undefined ? [] : parsed.images;
   if (!Array.isArray(images) || images.length > maxImages) throw Error('一次最多发送 4 张图片。');
   if (images.length && !workbench) throw Error('请从桌面工作台发送图片。');
@@ -35,7 +39,58 @@ function validateInput(parsed, workbenchRoute) {
   if (!text.trim() && !images.length) throw Error('消息为空');
   const limit = workbench ? maxText : 2000;
   if (text.length > limit) throw Error('消息过长（限 ' + limit + ' 字）');
-  return { text: text.trim() ? text : '', images, workbench };
+  return { text: text.trim() ? text : '', images, workbench, conversationId };
+}
+
+function validateConversation(id, desktop) {
+  if (id === undefined) return undefined;
+  if (!desktop || typeof id !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)) {
+    throw Error('请从桌面聊天窗口使用有效的会话编号。');
+  }
+  return id;
+}
+
+function memoryStore(root) {
+  const pending = new Map();
+  function file(pet, conversation) {
+    if (!conversation) return path.join(root, 'memory.json');
+    const petHash = createHash('sha256').update(pet).digest('hex');
+    return path.join(root, 'conversations', conversation + '-' + petHash + '.json');
+  }
+  return {
+    file,
+    async run(pet, conversation, task) {
+      const target = file(pet, conversation);
+      const previous = pending.get(target) || Promise.resolve();
+      const run = previous.catch(() => {}).then(() => task(target));
+      pending.set(target, run);
+      try { return await run; }
+      finally { if (pending.get(target) === run) pending.delete(target); }
+    },
+    async read(target) {
+      let raw;
+      try { raw = await fs.readFile(target, 'utf8'); }
+      catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+      try {
+        const memory = JSON.parse(raw);
+        if (!memory || typeof memory !== 'object' || Array.isArray(memory)) throw Error('记忆格式无效');
+        return memory;
+      } catch {
+        const backup = target + '.bak-' + Date.now();
+        await fs.writeFile(backup, raw, {mode: 0o600});
+        console.error('dsh-pet: 已备份损坏的聊天记忆：' + backup);
+        return {};
+      }
+    },
+    async write(target, memory) {
+      await fs.mkdir(path.dirname(target), {recursive: true, mode: 0o700});
+      const temp = target + '.' + randomUUID() + '.tmp';
+      try {
+        await fs.writeFile(temp, JSON.stringify(memory, null, 2), {mode: 0o600, flag: 'wx'});
+        await fs.rename(temp, target);
+      } finally { await fs.rm(temp, {force: true}); }
+    },
+  };
 }
 
 function content(text, images = []) {
@@ -48,6 +103,27 @@ function imageBytes(url) {
 }
 
 const totalBytes = images => images.reduce((sum, url) => sum + imageBytes(url), 0);
+
+function storedImages(message) {
+  if (!Array.isArray(message.images) || !message.images.length) return [];
+  try { return validateInput({ images: message.images, presentInWorkbench: true }, true).images; }
+  catch { return []; }
+}
+
+// Keep only the latest image turns for this conversation; its full text history stays on disk.
+function saveImages(messages, images) {
+  if (!images.length) return;
+  messages.at(-2).images = images;
+  let count = 0, bytes = 0;
+  for (let i = messages.length - 2; i >= 0; i--) {
+    const message = messages[i];
+    if (message.role !== 'user' || !message.images) continue;
+    const retained = storedImages(message);
+    count += retained.length;
+    bytes += totalBytes(retained);
+    if (!retained.length || count > maxImages || bytes > maxBytes) delete message.images;
+  }
+}
 
 // Keep the latest image turns in RAM so a follow-up can inspect the original pixels.
 // The shared budget bounds memory across pets; only text and attachment counts go to disk.
@@ -82,7 +158,7 @@ function historyFor(list, { id, cache, workbench, system, current, images, limit
   for (let i = list.length - 2; i >= 0 && selected.length < 62; i -= 2) {
     const [user, reply] = [list[i], list[i + 1]];
     if (user?.role !== 'user' || reply?.role !== 'assistant' || typeof user.content !== 'string' || typeof reply.content !== 'string') continue;
-    let previous = workbench && user.imageCount ? cache.restore(id, user) : [];
+    let previous = workbench && user.imageCount ? (cache ? cache.restore(id, user) : storedImages(user)) : [];
     const cost = totalBytes(previous);
     if (previous.length > slots || cost + imageSize > maxBytes) previous = [];
     const text = user.imageCount && previous.length === 0 ? user.content + '\n（这条历史消息的原图当前不可用。）' : user.content;
@@ -146,4 +222,4 @@ async function streamReply(res, signal, generate) {
   return {kind: 'none'};
 }
 
-module.exports = { assistantPrompt, maxRequestBytes, validateInput, imageMemory, historyFor, content, providerMessage, anthropicMessage, textLength, streamReply };
+module.exports = { assistantPrompt, maxRequestBytes, validateInput, validateConversation, memoryStore, imageMemory, storedImages, saveImages, historyFor, content, providerMessage, anthropicMessage, textLength, streamReply };

@@ -2,6 +2,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('workbench', {
   close: () => ipcRenderer.send('workbench:close'),
+  openChat: id => ipcRenderer.invoke('workbench:open-chat', id),
+  history: () => ipcRenderer.invoke('workbench:history'),
+  acquirePlayer: turn => ipcRenderer.invoke('workbench:acquire-player', turn),
+  releasePlayer: turn => ipcRenderer.send('workbench:release-player', turn),
+  onWindows(callback) { ipcRenderer.on('workbench:windows', (_event, id, entries) => callback(id, entries)); },
+  onVoiceChanged(callback) { ipcRenderer.on('workbench:voice-changed', (_event, enabled) => callback(enabled)); },
   resize: (phase, edge) => ipcRenderer.send('workbench:resize', phase, edge),
   select: (indices, expected) => ipcRenderer.send('workbench:select', indices, expected),
   settings: section => ipcRenderer.send('workbench:settings', section),
@@ -14,5 +20,5 @@ contextBridge.exposeInMainWorld('workbench', {
   clipExpression: (id, clip) => ipcRenderer.send('workbench:clip-expression', id, clip),
   speak: text => ipcRenderer.invoke('skin:speak-reply', text),
   onItems(callback) { ipcRenderer.on('workbench:items', (_event, items) => callback(items)); },
-  onView(callback) { ipcRenderer.on('workbench:view', (_event, view, tab, id, petId) => callback(view, tab, id, petId)); },
+  onView(callback) { ipcRenderer.on('workbench:view', (_event, ...args) => callback(...args)); },
 });

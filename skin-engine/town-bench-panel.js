@@ -83,6 +83,40 @@ let activeTurn, voiceEnabled = false, voiceRevision = 0, savingVoice = false;
 const quickVoice = $('#read-aloud'), voiceFeedback = $('#voice-feedback');
 const draftImages = [];
 const fileInput = $('#image-files'), tray = $('#attachments'), chatPage = $('#chat');
+let draftDatabase, loadingImages, savingImages = Promise.resolve();
+function openDraftDatabase() {
+  if (!draftDatabase) draftDatabase = new Promise((resolve, reject) => {
+    const request = indexedDB.open('xiaofei-chat-drafts', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('images');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  return draftDatabase;
+}
+function saveDraftImages() {
+  const key = draftKey, files = draftImages.map(item => item.file);
+  savingImages = savingImages.then(async () => {
+    const db = await openDraftDatabase();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('images', 'readwrite'), store = tx.objectStore('images');
+      if (files.length) store.put(files, key);
+      else store.delete(key);
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+  }).catch(() => { status.textContent = '图片草稿保存失败。'; });
+}
+async function restoreDraftImages(key) {
+  const db = await openDraftDatabase();
+  const files = await new Promise((resolve, reject) => {
+    const request = db.transaction('images').objectStore('images').get(key);
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+  if (draftKey !== key) return;
+  for (const file of files) draftImages.push({file, url:URL.createObjectURL(file)});
+  renderDraftImages();
+}
 function renderDraftImages() {
   tray.replaceChildren(...draftImages.map((item, index) => {
     const button = document.createElement('button'), img = document.createElement('img'), cross = document.createElement('span');
@@ -99,6 +133,7 @@ function renderDraftImages() {
       draftImages.splice(index, 1);
       URL.revokeObjectURL(item.url);
       renderDraftImages();
+      saveDraftImages();
       input.focus();
     };
     return button;
@@ -109,6 +144,11 @@ function clearDraftImages() {
   renderDraftImages();
 }
 function addImages(files) {
+  if (loadingImages) {
+    const key = draftKey;
+    loadingImages.then(() => { if (key === draftKey) addImages(files); });
+    return;
+  }
   if (pending || !files.length) return;
   if (files.some(file => !file.size || !['image/png','image/jpeg','image/gif','image/webp'].includes(file.type))) {
     status.textContent = '请选择非空的 PNG、JPEG、GIF 或 WebP 图片。';
@@ -120,6 +160,7 @@ function addImages(files) {
     status.textContent = '图片合计最多 8 MiB。'; return;
   }
   for (const file of files) draftImages.push({file, url: URL.createObjectURL(file)});
+  saveDraftImages();
   renderDraftImages();
   status.textContent = '';
   input.focus();
@@ -179,7 +220,37 @@ for (const edge of ['n','s','e','w','nw','ne','sw','se']) {
   document.body.append(grip);
 }
 let conversationPet;
+let conversationId = '', draftKey, historyLoad;
 let selectedFace;
+
+const windowsMenu = $('#chat-windows');
+window.workbench.onWindows((id, entries) => {
+  windowsMenu.replaceChildren(...entries.map(entry => new Option(entry.label, entry.id)));
+  windowsMenu.value = id;
+  if (id) {
+    const label = windowsMenu.selectedOptions[0]?.textContent || '聊天';
+    $('h1').textContent = label;
+    document.title = '小菲 · ' + label;
+  }
+});
+function openChat(id) {
+  window.workbench.openChat(id).catch(() => { status.textContent = '打开聊天窗口失败，请重试。'; });
+}
+$('#new-chat').onclick = () => openChat(null);
+windowsMenu.onchange = () => {
+  const selected = windowsMenu.value;
+  windowsMenu.value = conversationId;
+  openChat(selected);
+};
+function saveDraft() {
+  if (!draftKey) return;
+  try {
+    if (input.value) localStorage.setItem(draftKey, input.value);
+    else localStorage.removeItem(draftKey);
+  } catch {}
+}
+input.addEventListener('input', saveDraft);
+window.addEventListener('pagehide', saveDraft);
 
 function dialogue(phase, text, duration) {
   window.workbench.dialogue(viewId, phase, text, duration);
@@ -363,6 +434,7 @@ function applyVoice(enabled) {
   if (turn.final) dialogue('text', turn.final);
   status.textContent = '';
 }
+window.workbench.onVoiceChanged(applyVoice);
 async function refreshVoice() {
   if (savingVoice || !document.body.classList.contains('panel') || chatPage.hidden) return;
   const revision = ++voiceRevision;
@@ -462,12 +534,16 @@ async function playQueued(turn) {
       if (!bytes && /[\p{L}\p{N}\p{S}]/u.test(sentence)) throw Error('未生成语音');
       scheduleSpeech(turn);
       if (!bytes) { showDelta(turn, sentence); continue; }
-      await playSentence(bytes, duration => {
+      if (!await window.workbench.acquirePlayer(turn.id)) return;
+      try {
         if (!canSpeak(turn)) return;
-        showDelta(turn, sentence);
-        dialogue('speaking', sentence.trim(), duration);
-        status.textContent = '小菲正在朗读…';
-      });
+        await playSentence(bytes, duration => {
+          if (!canSpeak(turn)) return;
+          showDelta(turn, sentence);
+          dialogue('speaking', sentence.trim(), duration);
+          status.textContent = '小菲正在朗读…';
+        });
+      } finally { window.workbench.releasePlayer(turn.id); }
     }
   } catch {
     if (!canSpeak(turn)) return;
@@ -489,13 +565,17 @@ form.onsubmit = async event => {
   const state = activeTurn = {id:turn, speaks:voiceEnabled, prompt:text, buffer:'', queued:0};
   status.textContent = '小菲思考中…'; dialogue('thinking');
   try {
+    await historyLoad;
+    if (current !== session || turn !== answer) return;
     state.images = await Promise.all(draftImages.map(readImage));
     if (current !== session || turn !== answer) return;
     const reply = await window.workbench.chat(text, state.images, turn);
     if (current !== session || turn !== answer || !reply) return;
     if (reply.error) throw Error(reply.error);
     showPrompt(state);
-    input.value = ''; clearDraftImages(); setChatBusy(false); input.focus();
+    input.value = ''; saveDraft();
+    if (draftImages.length) { clearDraftImages(); saveDraftImages(); }
+    setChatBusy(false); input.focus();
     state.final = reply.text;
     // A provider can correct its streamed prefix in the definitive response.
     if (state.speaks && !reply.text.startsWith(state.buffer.slice(0, state.queued))) {
@@ -526,12 +606,12 @@ input.onkeydown = event => {
 };
 $('#settings').onclick = () => window.workbench.settings('ai');
 $('#voice-settings').onclick = () => window.workbench.settings('voice');
-$('#close').onclick = window.workbench.close;
+$('#close').onclick = async () => { saveDraft(); await savingImages; window.workbench.close(); };
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
   if (!$('#menu').hidden && levels.length) back();
 });
-window.workbench.onView((view, initialTab, id, petId) => {
+window.workbench.onView((view, initialTab, id, petId, chatId = '') => {
   document.body.className = view;
   if (view !== 'panel' && view !== 'hidden') return;
   if (view === 'panel' && id === viewId) { tab(initialTab); return; }
@@ -545,7 +625,25 @@ window.workbench.onView((view, initialTab, id, petId) => {
   status.textContent = ''; $('#choice').textContent = '';
   renderMenu();
   if (view !== 'panel') return;
-  if (conversationPet !== petId) { messages.replaceChildren(); input.value = ''; clearDraftImages(); conversationPet = petId; }
+  if (conversationPet !== petId || conversationId !== chatId) {
+    saveDraft();
+    conversationPet = petId;
+    conversationId = chatId;
+    draftKey = 'workbench-draft:' + petId + ':' + chatId;
+    messages.replaceChildren(); input.value = ''; clearDraftImages();
+    try { input.value = localStorage.getItem(draftKey) || ''; } catch {}
+    const key = draftKey;
+    loadingImages = restoreDraftImages(key).catch(() => { status.textContent = '读取图片草稿失败。'; })
+      .finally(() => { if (draftKey === key) loadingImages = null; });
+    historyLoad = Promise.all([loadingImages, window.workbench.history()]).then(([, rows]) => {
+      if (conversationPet !== petId || conversationId !== chatId) return;
+      for (const row of rows) {
+        if (row.role !== 'user' && row.role !== 'assistant') continue;
+        const text = row.imageCount && !row.images?.length ? [row.content, '［图片 × ' + row.imageCount + '］'].filter(Boolean).join('\n') : row.content;
+        message(text, row.role === 'user', row.images);
+      }
+    }).catch(() => { if (current === session) status.textContent = '读取聊天记录失败。'; });
+  }
   tab(initialTab || 'chat');
   window.workbench.aiReady().then(ready => {
     if (current === session && !ready && !pending && !messages.childElementCount) {

@@ -6,6 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 const {app, BrowserWindow, ipcMain} = require('electron');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaofei-workbench-'));
+process.env.DSH_HOME = home;
+fs.mkdirSync(path.join(home, 'dsh-pet'));
 app.setPath('userData', path.join(home, 'profile'));
 app.commandLine.appendSwitch('mute-audio');
 const runtime = process.env.XIAOFEI_RUNTIME || path.resolve(__dirname, '../小菲桌宠/runtime');
@@ -24,6 +26,7 @@ async function until(label, check) {
 
 async function test() {
   const requests = [], spoken = [];
+  const conversations = new Map();
   const replyText = '图片说明\n\n    第一行\n\t第二行\n' + '长回答'.repeat(480) + '。尾句。';
   let fail = true, voice = false, release, stream, enabled = false, rejectVoice = false, synthCalls = 0, synthesize;
   require(path.join(helper, 'town-bench.js')).listen(async (route, body, timeout, signal, accept) => {
@@ -34,13 +37,19 @@ async function test() {
       return Response.json({enabled});
     }
     if (route === '/standalone-ai/dialogue-active') return new Response();
+    if (!body && route.startsWith('/dsh-pet-7340/chat?')) {
+      const params = new URL(route, 'http://localhost').searchParams;
+      assert.equal(params.get('surface'), 'desktop');
+      assert.equal(params.get('pet'), 'main');
+      return Response.json({ok:true, messages:conversations.get(params.get('conversationId')) || [], rounds:8});
+    }
     assert.equal(route, '/dsh-pet-7340/chat?surface=desktop&pet=main');
     assert(timeout > 180000);
     requests.push(body);
     assert.equal(accept, 'application/x-ndjson');
     if (stream) {
       const start = stream;
-      return new Response(new ReadableStream({start}), {headers:{'Content-Type':'application/x-ndjson'}});
+      return new Response(new ReadableStream({start(controller) { start(controller,body,signal); }}), {headers:{'Content-Type':'application/x-ndjson'}});
     }
     return Response.json(fail ? {ok:false, message:'模型无法识图'} : {ok:true, text:replyText});
   }, () => null, () => true);
@@ -201,9 +210,10 @@ async function test() {
 
   // Observe real Chromium media events after the player's listeners. No fake Audio or clock.
   await run(
-    "window.playEvents = []; const nativePlay = HTMLMediaElement.prototype.play;" +
+    "window.playEvents = []; window.interruptedAudio = []; const nativePlay = HTMLMediaElement.prototype.play;" +
     "HTMLMediaElement.prototype.play = function(...args) {" +
     "  if (this.src.startsWith('blob:')) {" +
+    "    this.addEventListener('pause', event => { if (!this.ended && event.isTrusted) window.interruptedAudio.push(this.currentTime); });" +
     "    for (const phase of ['playing','ended','error']) this.addEventListener(phase, event => {" +
     "      window.playEvents.push({phase, trusted:event.isTrusted, duration:this.duration," +
     "        text:document.querySelector('.pet-reply:last-child p')?.textContent || ''});" +
@@ -250,14 +260,18 @@ async function test() {
   await clearEvents(); spoken.length = 0;
   first = '先读这一句。'; second = '不要播放这句。'; tail = '静音后收到的结尾'; full = first + second + tail;
   let late;
+  const longWav = Buffer.alloc(44 + 48000);
+  wav.copy(longWav, 0, 0, 44);
+  longWav.writeUInt32LE(longWav.length - 8, 4); longWav.writeUInt32LE(longWav.length - 44, 40);
   synthesize = sentence => sentence === second
     ? new Promise(resolve => { late = () => resolve(new Uint8Array(wav)); })
-    : new Uint8Array(wav);
+    : new Uint8Array(longWav);
   await textRequest();
   delta(first + second + '静');
   await until('Second WAV did not queue during streaming', async () => late && (await playing()).length === 1);
   await toggle();
   await until('Streaming mute did not reveal buffered words exactly once', async () => await last() === first + second + '静');
+  await until('Mute did not pause the playing WAV before its natural end', () => run('window.interruptedAudio.some(time => time < 3)'));
   before = synthCalls;
   late(); delta(tail.slice(1)); finish(full);
   await until('Muted stream did not finish', async () => await last() === full);
@@ -286,7 +300,109 @@ async function test() {
   late(); await pause(220);
   assert.equal((await playing()).length, 0);
   assert.equal(await run("document.querySelectorAll('.pet-reply').length"), rows);
-  console.log('Electron passed images, drafts, text streaming and settings, plus real ordered WAV playback before the model finished, sentence boundaries, unpunctuated tails, mute, decoding/stream failure and stale audio.');
+  await toggle();
+  const openRequests = new Map();
+  stream = (controller, body, signal) => openRequests.set(body.text, {controller, body, signal});
+  await testMultipleWindows(bench, openRequests, conversations);
+  console.log('Electron passed images, drafts, real ordered streaming speech, mute/failure recovery, and three concurrent chat windows with independent requests, restored history and drafts.');
+}
+
+async function testMultipleWindows(parent, requests, histories) {
+  const evaluate = (win, code) => win.webContents.executeJavaScript(code, true);
+  const visible = () => BrowserWindow.getAllWindows().filter(win => win.isVisible() && win.webContents.getURL().includes('town-bench.html'));
+  const draft = win => evaluate(win, "document.querySelector('textarea').value");
+  const replies = win => evaluate(win, "Array.from(document.querySelectorAll('.pet-reply p'), p => p.textContent)");
+  const attachments = win => evaluate(win, "document.querySelectorAll('#attachments img').length");
+  const setDraft = (win, value) => evaluate(win,
+    "document.querySelector('textarea').value = " + JSON.stringify(value) +
+    "; document.querySelector('textarea').dispatchEvent(new Event('input',{bubbles:true}));");
+  async function newWindow() {
+    const prior = new Set(visible().map(w => w.id));
+    assert(await evaluate(parent, "Boolean(document.querySelector('#new-chat'))"), 'New chat entry missing from the workbench');
+    await evaluate(parent, "document.querySelector('#new-chat').click()");
+    const win = await until('New chat did not open its own BrowserWindow', () => visible().find(w => !prior.has(w.id)));
+    await until('New window did not open the chat tab', () => evaluate(win, "document.body.classList.contains('panel') && !document.querySelector('#chat').hidden"));
+    return win;
+  }
+  async function submit(win, text) {
+    await setDraft(win, text);
+    await evaluate(win, "document.querySelector('form').requestSubmit()");
+    return until('Missing host request for ' + text, () => requests.get(text));
+  }
+  function write(request, type, text) {
+    assert.equal(request.signal.aborted, false, 'Another window cancelled ' + request.body.text);
+    request.controller.enqueue(Buffer.from(JSON.stringify({type,text}) + '\n'));
+    if (type !== 'done') return;
+    request.controller.close();
+    const id = request.body.conversationId;
+    const history = histories.get(id) || [];
+    history.push({role:'user',content:request.body.text,ts:Date.now()}, {role:'assistant',content:text,ts:Date.now()});
+    histories.set(id, history);
+  }
+  const parentHistory = await replies(parent);
+  await setDraft(parent, '默认对话的独立草稿');
+  const a = await newWindow();
+  await setDraft(a, '新聊天 A 草稿');
+  const b = await newWindow();
+  assert.equal(visible().length, 3);
+  assert.deepEqual(await Promise.all([draft(parent),draft(a),draft(b)]), ['默认对话的独立草稿','新聊天 A 草稿','']);
+  assert.deepEqual(await replies(parent), parentHistory);
+  assert.deepEqual(await replies(a), []);
+  assert.deepEqual(await replies(b), []);
+  const [main, first, second] = await Promise.all([
+    submit(parent,'默认窗口的模型请求'), submit(a,'窗口 A 的模型请求'), submit(b,'窗口 B 的模型请求'),
+  ]);
+  const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const idA = first.body.conversationId, idB = second.body.conversationId;
+  assert(!Object.hasOwn(main.body,'conversationId'));
+  assert.match(idA, uuidV4);
+  assert.match(idB, uuidV4);
+  assert.notEqual(idA, idB);
+  write(second, 'delta', '乙流正在生成'); write(main, 'delta','默认流'); write(first,'delta','甲流');
+  await until('Streaming replies crossed window boundaries', async () => {
+    const rows = await Promise.all([replies(parent),replies(a),replies(b)]);
+    return rows[0].at(-1) === '默认流' && rows[1].at(-1) === '甲流' && rows[2].at(-1) === '乙流正在生成';
+  });
+  write(main,'done','默认流的完整回答'); write(first,'done','甲流的完整回答');
+  await until('Default and A did not finish independently of B', async () =>
+    (await replies(parent)).at(-1) === '默认流的完整回答' && (await replies(a)).at(-1) === '甲流的完整回答');
+  assert.deepEqual(await replies(parent), [...parentHistory,'默认流的完整回答']);
+  assert.deepEqual(await replies(a), ['甲流的完整回答']);
+  assert.deepEqual(await replies(b), ['乙流正在生成']);
+  await setDraft(a, '保留 A 的草稿\n    代码缩进');
+  await evaluate(a,
+    "const transfer = new DataTransfer();" +
+    "transfer.items.add(new File([Uint8Array.from(atob(" + JSON.stringify(png) + "), c => c.charCodeAt(0))], 'A截图.png', {type:'image/png'}));" +
+    "document.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer}));");
+  await until('Pasted image draft missing from A', () => evaluate(a,"document.querySelector('#attachments img')?.naturalWidth === 1"));
+  assert.deepEqual(await Promise.all([attachments(parent),attachments(b)]), [0,0]);
+  await setDraft(parent, '默认窗口仍可编辑');
+  await evaluate(a, "document.querySelector('#close').click()");
+  await until('Closing A also hid a sibling or left A visible', () => visible().length === 2 && parent.isVisible() && b.isVisible());
+  await until('Closed A kept its old renderer alive', () => a.isDestroyed());
+  assert.equal(second.signal.aborted, false);
+  write(second,'done','乙流的完整回答');
+  await until('B stopped receiving its response after A closed', async () => (await replies(b)).at(-1) === '乙流的完整回答');
+  await setDraft(b,'B 保留自己的草稿');
+  await until('Closed chat UUID missing from the parent selector', () => evaluate(parent,
+    "Array.from(document.querySelector('#chat-windows').options, o => o.value).includes(" + JSON.stringify(idA) + ")"));
+  await evaluate(parent, "const picker = document.querySelector('#chat-windows'); picker.value = " + JSON.stringify(idA) +
+    "; picker.dispatchEvent(new Event('change',{bubbles:true}));");
+  const restored = await until('A did not reopen beside its siblings', () => visible().find(win => win !== parent && win !== b));
+  await until('A did not recover its own draft and history', async () =>
+    (await replies(restored)).at(-1) === '甲流的完整回答' && await draft(restored) === '保留 A 的草稿\n    代码缩进');
+  await until('A did not recover its pasted image draft', () => evaluate(restored, "document.querySelector('#attachments img')?.naturalWidth === 1"));
+  assert.deepEqual(await Promise.all([attachments(parent),attachments(b)]), [0,0]);
+  assert.deepEqual(await replies(restored), ['甲流的完整回答']);
+  assert.deepEqual(await Promise.all([draft(parent),draft(b)]), ['默认窗口仍可编辑','B 保留自己的草稿']);
+  const followup = await submit(restored, '继续 A 会话');
+  assert.equal(followup.body.conversationId, idA);
+  assert.deepEqual(followup.body.images, [pngUrl]);
+  write(followup,'done','甲流的第二次回答');
+  await until('Restored A did not continue its original history', async () => (await replies(restored)).at(-1) === '甲流的第二次回答');
+  assert.deepEqual(await replies(restored), ['甲流的完整回答','甲流的第二次回答']);
+  assert.deepEqual(await replies(b), ['乙流的完整回答']);
+  assert.deepEqual(await replies(parent), [...parentHistory,'默认流的完整回答']);
 }
 process.once('exit', () => {
   try { fs.rmSync(home, {recursive:true, force:true}); } catch {}

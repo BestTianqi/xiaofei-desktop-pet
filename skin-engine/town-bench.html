@@ -49,12 +49,16 @@
   .panel main { background: #fffaf4; border-color: #bcafa3; gap: 10px; padding: 16px; }
   header { -webkit-app-region: drag; }
   header button { -webkit-app-region: no-drag; }
-  h1 { color: #344f4d; font-size: 20px; }
+  h1 { color: #344f4d; font-size: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #close { flex-shrink: 0; }
   #close { border: 0; background: #f0e8de; line-height: 1; }
   nav { background: #eee8df; } nav button[aria-pressed=true] { background: #315952; }
   .section h2 { color: #374c47; }
   .chat-settings { margin-left: auto; display: flex; gap: 5px; }
   .chat-settings button { min-height: 32px; font-size: 12px; padding: 4px 8px; }
+  .chat-windows { display: flex; gap: 6px; align-items: center; }
+  .chat-windows select { flex: 1; min-width: 0; height: 32px; padding: 0 7px; border: 1px solid #bcafa3; border-radius: 7px; color: #344f4d; background: #fffaf4; font: inherit; }
+  .chat-windows button { min-height: 32px; padding: 3px 10px; }
   #messages { padding: 10px 6px; border-block: 1px solid #e6ded3; }
   #messages:empty::before { content: '想跟小菲聊点什么喵？'; display: block; padding: 24px 8px; color: #716963; }
   #messages p { width: fit-content; max-width: 88%; background: #f3e9df; line-height: 1.65; }
@@ -110,6 +114,7 @@
 <nav aria-label="工作台"><button data-tab="chat">对话</button><button data-tab="faces">表情</button><button data-tab="clips">名场面</button><button data-tab="menu">菜单</button></nav>
 <section class="page" id="chat">
 <div class="section"><h2>和小菲聊天</h2><div class="chat-settings"><button id="settings">AI 对话设置</button><button id="voice-settings" title="GPT-SoVITS 语音设置">语音设置</button></div></div>
+<div class="chat-windows"><select id="chat-windows" aria-label="打开已有聊天窗口" title="打开已有聊天窗口"></select><button type="button" id="new-chat">＋ 新聊天</button></div>
 <div id="messages" class="scroll" role="log" aria-label="本次对话"></div>
 <p id="chat-status" role="status"></p>
 <div class="chat-tools"><label><input type="checkbox" id="read-aloud" disabled>朗读回复</label><span id="voice-feedback" role="status"></span></div>

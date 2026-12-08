@@ -5,6 +5,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const { createInterface } = require('node:readline');
 const { Readable } = require('node:stream');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -170,4 +171,57 @@ test('workbench delivers live model text, commits only complete replies and canc
   assert.equal(fs.readFileSync(history, 'utf8'), saved);
   assert.equal(calls.length, 3);
   assert.equal((await post(route, {text: 'unauthorized'}, {Accept: 'application/x-ndjson'})).status, 403);
+});
+
+test('parallel windows preserve isolated conversation histories and attachments across host restarts', {timeout: 20000}, async t => {
+  let unblockA, observeA;
+  const aStarted = new Promise(resolve => { observeA = resolve; });
+  const aBlocked = new Promise(resolve => { unblockA = resolve; });
+  function textOf(content) { return Array.isArray(content) ? content.find(block => block.type === 'text').text : content; }
+  const model = async (body, res) => {
+    const prompt = textOf(body.messages.at(-1).content);
+    if (prompt === 'A1') { observeA(); await aBlocked; }
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({choices:[{index:0,delta:{content: '回复 ' + prompt}}]}) + '\n\ndata: [DONE]\n\n');
+  };
+  const app = await startHost(t, model);
+  const a = randomUUID(), b = randomUUID();
+  const name = (id, text, images) => ({presentInWorkbench: true, conversationId: id, text, images});
+  const send = (host, body) => host.post(host.route, body).then(res => res.json());
+  const history = (host, id) => fetch(host.base + host.route + (id ? '&conversationId=' + id : ''), {headers: host.headers}).then(res => res.json());
+  const configuredPets = {pets:[{id:'main', name:'main', display:'both'}, {id:'other', name:'other', display:'both'}]};
+  fs.writeFileSync(path.join(app.data, 'main-config.jsonc'), JSON.stringify(configuredPets));
+  const legacy = {main:{main:{messages:[{role:'user',content:'旧问题',ts:1},{role:'assistant',content:'旧回答',ts:2}]}}};
+  const defaultFile = path.join(app.data, 'memory.json');
+  fs.writeFileSync(defaultFile, JSON.stringify(legacy));
+  assert.deepEqual((await history(app, a)).messages, []);
+  for (const id of ['../default', a.toUpperCase(), null]) assert.equal((await send(app, name(id, '非法'))).ok, false);
+  assert.equal((await (await app.post(app.route.replace('desktop', 'web'), name(a, '其他入口'))).json()).ok, false);
+  const a1 = send(app, name(a, 'A1', Array(4).fill(app.userImage)));
+  await aStarted;
+  const a2 = send(app, name(a, 'A2'));
+  const bImage = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=';
+  const b1 = await send(app, name(b, 'B1', Array(4).fill(bImage)));
+  assert.equal(b1.text, '回复 B1', JSON.stringify(b1));
+  assert(!app.calls.some(request => textOf(request.messages.at(-1).content) === 'A2'));
+  unblockA();
+  assert.equal((await a1).text, '回复 A1');
+  assert.equal((await a2).text, '回复 A2');
+  const followA = app.calls.find(request => textOf(request.messages.at(-1).content) === 'A2');
+  assert.deepEqual(followA.messages.slice(1).map(m => textOf(m.content)), ['A1','回复 A1','A2']);
+  assert.equal(followA.messages[1].content.filter(x => x.type === 'image_url').length, 4);
+  assert.deepEqual((await history(app, b)).messages.map(m => m.content), ['B1','回复 B1']);
+  assert.deepEqual((await history(app, b)).messages[0].images, Array(4).fill(bImage));
+  const other = {...app, route:app.route.replace('pet=main','pet=other')};
+  assert.deepEqual((await history(other, a)).messages, []);
+  assert.equal((await send(other, name(a, 'other'))).text, '回复 other');
+  assert.deepEqual((await history(app, a)).messages.map(m => m.content), ['A1','回复 A1','A2','回复 A2']);
+  assert.equal(fs.readFileSync(defaultFile, 'utf8'), JSON.stringify(legacy));
+  assert.deepEqual((await history(app)).messages, legacy.main.main.messages);
+  const restarted = await startHost(t, model);
+  fs.cpSync(path.join(app.data,'conversations'), path.join(restarted.data,'conversations'), {recursive:true});
+  assert.deepEqual((await history(restarted, a)).messages[0].images, Array(4).fill(app.userImage));
+  assert.equal((await send(restarted, name(b, 'B2'))).text, '回复 B2');
+  assert.deepEqual(restarted.calls[0].messages.slice(1).map(m => textOf(m.content)), ['B1','回复 B1','B2']);
+  assert.deepEqual(restarted.calls[0].messages[1].content.filter(x => x.type === 'image_url').map(x => x.image_url.url), Array(4).fill(bImage));
 });
