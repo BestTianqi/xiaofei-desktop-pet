@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('workbench', {
   settings: section => ipcRenderer.send('workbench:settings', section),
   aiReady: () => ipcRenderer.invoke('workbench:ai-ready'),
   scenes: () => ipcRenderer.invoke('workbench:scenes'),
-  chat: text => ipcRenderer.invoke('workbench:chat', text),
+  chat: (text, images) => ipcRenderer.invoke('workbench:chat', text, images),
   dialogue: (id, phase, text, duration) => ipcRenderer.send('workbench:dialogue', id, phase, text, duration),
   clipExpression: (id, clip) => ipcRenderer.send('workbench:clip-expression', id, clip),
   speak: text => ipcRenderer.invoke('skin:speak-reply', text),

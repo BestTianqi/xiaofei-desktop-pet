@@ -79,6 +79,86 @@ const $ = selector => document.querySelector(selector);
 const input = $('textarea'), form = $('form'), status = $('#chat-status'), messages = $('#messages');
 let tree = [], levels = [], session = 0, answer = 0, pending = false;
 let speech, speechUrl, finishSpeech, synthesisQueue = Promise.resolve();
+let completeReply;
+const draftImages = [];
+const fileInput = $('#image-files'), tray = $('#attachments'), chatPage = $('#chat');
+function renderDraftImages() {
+  tray.replaceChildren(...draftImages.map((item, index) => {
+    const button = document.createElement('button'), img = document.createElement('img'), cross = document.createElement('span');
+    button.type = 'button';
+    button.className = 'attachment';
+    button.title = '移除 ' + (item.file.name || '图片 ' + (index + 1));
+    button.setAttribute('aria-label', button.title);
+    button.disabled = pending;
+    img.alt = '';
+    img.src = item.url;
+    cross.textContent = '×';
+    button.append(img, cross);
+    button.onclick = () => {
+      draftImages.splice(index, 1);
+      URL.revokeObjectURL(item.url);
+      renderDraftImages();
+      input.focus();
+    };
+    return button;
+  }));
+}
+function clearDraftImages() {
+  for (const item of draftImages.splice(0)) URL.revokeObjectURL(item.url);
+  renderDraftImages();
+}
+function addImages(files) {
+  if (pending || !files.length) return;
+  if (files.some(file => !file.size || !['image/png','image/jpeg','image/gif','image/webp'].includes(file.type))) {
+    status.textContent = '请选择非空的 PNG、JPEG、GIF 或 WebP 图片。';
+    return;
+  }
+  if (draftImages.length + files.length > 4) { status.textContent = '每条消息最多 4 张图片。'; return; }
+  const bytes = draftImages.reduce((sum, item) => sum + item.file.size, 0);
+  if (files.reduce((sum, file) => sum + file.size, bytes) > 8 * 1024 * 1024) {
+    status.textContent = '图片合计最多 8 MiB。'; return;
+  }
+  for (const file of files) draftImages.push({file, url: URL.createObjectURL(file)});
+  renderDraftImages();
+  status.textContent = '';
+  input.focus();
+}
+$('#attach').onclick = () => fileInput.click();
+fileInput.onchange = () => { addImages(Array.from(fileInput.files)); fileInput.value = ''; };
+document.addEventListener('paste', event => {
+  if (!document.body.classList.contains('panel') || chatPage.hidden || !event.clipboardData.files.length) return;
+  event.preventDefault();
+  addImages(Array.from(event.clipboardData.files));
+});
+document.addEventListener('dragover', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  const accepts = !pending && !chatPage.hidden && chatPage.contains(event.target);
+  event.dataTransfer.dropEffect = accepts ? 'copy' : 'none';
+  chatPage.classList.toggle('drag-files', accepts);
+});
+chatPage.addEventListener('dragleave', event => {
+  if (!chatPage.contains(event.relatedTarget)) chatPage.classList.remove('drag-files');
+});
+document.addEventListener('drop', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  chatPage.classList.remove('drag-files');
+  if (!chatPage.hidden && chatPage.contains(event.target)) addImages(Array.from(event.dataTransfer.files));
+});
+function readImage({file}) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error('读取图片失败，请重新选择。'));
+    reader.readAsDataURL(file);
+  });
+}
+function setChatBusy(busy) {
+  pending = busy;
+  input.readOnly = $('#send').disabled = $('#attach').disabled = busy;
+  for (const button of tray.children) button.disabled = busy;
+}
 let viewId;
 for (const edge of ['n','s','e','w','nw','ne','sw','se']) {
   const grip = document.createElement('div');
@@ -110,8 +190,8 @@ function stopSpeech() {
   finishSpeech?.(); finishSpeech = null;
 }
 function cancelReply() {
-  answer++; stopSpeech(); dialogue('idle');
-  pending = false; $('#send').disabled = false; status.textContent = '';
+  answer++; completeReply?.(); stopSpeech(); dialogue('idle');
+  setChatBusy(false); status.textContent = '';
 }
 function renderMenu() {
   const list = $('#items'), scroll = list.scrollTop;
@@ -205,15 +285,26 @@ function tab(name) {
 }
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
 document.addEventListener('contextmenu', event => {
-  if (event.target === input) return;
+  if (event.target === input || messages.contains(event.target)) return;
   event.preventDefault();
   if (document.body.classList.contains('panel')) tab('menu');
 });
-function message(text, mine) {
+function message(text, mine, images = []) {
   const p = document.createElement('p');
   p.textContent = text;
   if (mine) {
     p.className = 'mine';
+    if (images.length) {
+      const group = document.createElement('span');
+      group.className = 'message-images';
+      for (const [index, src] of images.entries()) {
+        const img = document.createElement('img');
+        img.alt = '图片 ' + (index + 1);
+        img.src = src;
+        group.append(img);
+      }
+      p.append(group);
+    }
     messages.append(p);
   } else {
     const row = document.createElement('div'), avatar = document.createElement('img');
@@ -241,11 +332,12 @@ function replySentences(text) {
       prefix += segment;
     }
   }
-  return parts;
+  // A code block or an unpunctuated paragraph can be longer than one TTS request.
+  return parts.flatMap(part => part.match(/[\s\S]{1,500}/gu));
 }
 function synthesizeSentence(sentence, turn) {
   const request = synthesisQueue.then(() => {
-    if (turn === answer) return window.workbench.speak(sentence.trim());
+    if (turn === answer && sentence.trim()) return window.workbench.speak(sentence.trim());
   });
   synthesisQueue = request.catch(() => {});
   return request;
@@ -268,13 +360,20 @@ async function readReply(text, turn) {
   const sentences = replySentences(text);
   let row, shown = 0;
   function append(part) {
+    if (!part) return;
+    const following = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 6;
     if (!row) row = message('', false);
     row.append(part);
     shown += part.length;
-    messages.scrollTop = messages.scrollHeight;
+    if (following) messages.scrollTop = messages.scrollHeight;
   }
-  function showText() {
+  function complete() {
     append(text.slice(shown));
+    if (completeReply === complete) completeReply = null;
+  }
+  completeReply = complete;
+  function showText() {
+    complete();
     dialogue('text', text);
   }
   try {
@@ -282,20 +381,20 @@ async function readReply(text, turn) {
     for (let i = 0; i < sentences.length; i++) {
       const bytes = await next;
       if (turn !== answer) return;
-      if (!bytes) break;
       const sentence = sentences[i];
+      if (!bytes && sentence.trim()) break;
       if (i + 1 < sentences.length) next = synthesizeSentence(sentences[i + 1], turn);
+      if (!bytes) { append(sentence); continue; }
       await playSentence(bytes, duration => {
         if (turn !== answer) return;
         append(sentence);
         dialogue('speaking', sentence.trim(), duration);
         status.textContent = '小菲正在朗读…';
-        pending = false; $('#send').disabled = false;
       });
       if (turn !== answer) return;
     }
     if (shown < text.length) showText();
-    else dialogue('idle');
+    else { complete(); dialogue('idle'); }
     status.textContent = '';
   } catch {
     if (turn !== answer) return;
@@ -305,24 +404,26 @@ async function readReply(text, turn) {
 }
 form.onsubmit = async event => {
   event.preventDefault();
-  const text = input.value.trim();
-  if (!text || pending) return;
+  const text = input.value;
+  if ((!text.trim() && !draftImages.length) || pending) return;
   const current = session, turn = ++answer;
-  stop(); stopSpeech(); pending = true; $('#send').disabled = true;
-  message(text, true); input.value = ''; input.focus();
+  completeReply?.(); stop(); stopSpeech(); setChatBusy(true);
   status.textContent = '小菲思考中…'; dialogue('thinking');
   try {
-    const reply = await window.workbench.chat(text);
+    const images = await Promise.all(draftImages.map(readImage));
+    if (current !== session || turn !== answer) return;
+    const reply = await window.workbench.chat(text, images);
     if (current !== session || turn !== answer || !reply) return;
     if (reply.error) throw Error(reply.error);
+    message(text, true, images);
+    input.value = ''; clearDraftImages(); setChatBusy(false); input.focus();
     await readReply(reply.text, turn);
   } catch (error) {
     if (current !== session || turn !== answer) return;
     dialogue('idle');
     status.textContent = error.message; $('#settings').hidden = false;
-    if (!input.value) input.value = text;
   } finally {
-    if (current === session && turn === answer) { pending = false; $('#send').disabled = false; }
+    if (current === session && turn === answer) setChatBusy(false);
   }
 };
 input.onkeydown = event => {
@@ -342,16 +443,16 @@ window.workbench.onView((view, initialTab, id, petId) => {
   if (view !== 'panel' && view !== 'hidden') return;
   if (view === 'panel' && id === viewId) { tab(initialTab); return; }
   viewId = id;
-  const current = ++session; answer++; pending = false;
+  const current = ++session; answer++; completeReply?.(); setChatBusy(false);
   stop(); stopSpeech(); caption.textContent = ''; levels = []; tree = [];
   status.textContent = ''; $('#choice').textContent = '';
-  $('#send').disabled = false; renderMenu();
+  renderMenu();
   if (view !== 'panel') return;
-  if (conversationPet !== petId) { messages.replaceChildren(); input.value = ''; conversationPet = petId; }
+  if (conversationPet !== petId) { messages.replaceChildren(); input.value = ''; clearDraftImages(); conversationPet = petId; }
   tab(initialTab || 'chat');
   window.workbench.aiReady().then(ready => {
     if (current === session && !ready && !pending && !messages.childElementCount) {
-      status.textContent = '在 AI 对话设置中启用 DeepSeek 并填写密钥，即可聊天。'; $('#settings').hidden = false;
+      status.textContent = '在 AI 对话设置中启用服务并填写密钥，即可聊天。'; $('#settings').hidden = false;
     }
   }).catch(() => { if (current === session) $('#settings').hidden = false; });
 });

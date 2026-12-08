@@ -50,6 +50,15 @@ jobs:
           mv "$name" electron.zip
       - name: Package native app
         run: python3 macos/build_macos.py "$ARCH"
+      - name: Verify image questions in the packaged host and workbench
+        run: |
+          set -euo pipefail
+          export XIAOFEI_RUNTIME="$PWD/小菲桌宠.app/Contents/Resources/app/runtime"
+          export WORKBENCH_HELPER="$XIAOFEI_RUNTIME/pet/runtime/electron-helper"
+          node tests/chat-host.cjs
+          shell_dir=$(mktemp -d "$RUNNER_TEMP/xiaofei-electron.XXXXXX")
+          ditto -x -k electron.zip "$shell_dir"
+          "$shell_dir/Electron.app/Contents/MacOS/Electron" "$PWD/tests/workbench_chat_electron.cjs"
       - name: Verify update staging and next-launch handoff
         run: |
           node macos/update-smoke.cjs

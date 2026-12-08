@@ -227,11 +227,23 @@ function listen(hostRequest, getSize, saveSize) {
     const settings = await response.json();
     return !!(settings.enabled && settings.hasKey);
   });
-  ipcMain.handle('workbench:chat', async (event, text) => {
-    if (!inPanel(event) || typeof text !== 'string' || !text.trim() || text.length > 2000) throw Error('请输入 1 至 2000 字。');
+  ipcMain.handle('workbench:chat', async (event, text, images = []) => {
+    if (!inPanel(event)) throw Error('请重新打开工作台。');
+    if (typeof text !== 'string' || text.length > 16000) throw Error('每条消息最多 16000 字。');
+    if (!Array.isArray(images) || images.length > 4) throw Error('每条消息最多 4 张图片。');
+    let total = 0;
+    for (const image of images) {
+      const header = typeof image === 'string' && /^data:image\/(?:png|jpeg|gif|webp);base64,/.exec(image);
+      if (!header || image.length === header[0].length) throw Error('请选择 PNG、JPEG、GIF 或 WebP 图片。');
+      total += (image.length - header[0].length) * 3 / 4 - (image.endsWith('==') ? 2 : image.endsWith('=') ? 1 : 0);
+    }
+    if (total > 8 * 1024 * 1024) throw Error('图片合计最多 8 MiB。');
+    if (!text.trim() && !images.length) throw Error('请输入文字或添加图片。');
     const turn = session;
     const route = '/dsh-pet-7340/chat?surface=desktop&pet=' + encodeURIComponent(petId);
-    const response = await hostRequest(route, {text:text.trim(), presentInWorkbench:true}, 75000);
+    const payload = {text, presentInWorkbench:true};
+    if (images.length) payload.images = images;
+    const response = await hostRequest(route, payload, 190000);
     const result = await response.json();
     if (turn !== session) return null;
     if (!response.ok || !result.ok || !result.text) return {error:result.message || '对话失败，请检查 AI 对话设置。'};

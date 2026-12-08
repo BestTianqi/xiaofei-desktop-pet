@@ -156,7 +156,7 @@ if (voiceOnly) return;
 get('deepseek-preset').onclick = () => {
   get('protocol').value = 'openai-compatible';
   get('baseUrl').value = 'https://api.deepseek.com';
-  get('model').value = 'deepseek-flash';
+  get('model').value = 'deepseek-v4-flash';
   get('enabled').checked = true;
   get('clearApiKey').checked = false;
   get('apiKey').disabled = false;

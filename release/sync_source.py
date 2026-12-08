@@ -11,7 +11,7 @@ SOURCE_FILES = (
     "AGENTS.md", "TaskbarOverlay.cs", "desktop-default.json", "desktop-menu.js", "desktop-version.json",
     "desktop-link.cjs", "desktop-recall.cjs", "desktop-reminders.cjs", "desktop-taskbar.cjs",
     "desktop-updates.cjs", "使用说明.txt", "项目说明.md", "fei-art/CREDITS.txt", "fei-art/侦探小菲.ico", "dialogue/install.py",
-    "dialogue/run_api.py", "dialogue/voice.cjs", "dialogue/engine-install.cjs", "dialogue/7zr.exe", "dialogue/voice-picker.cjs", "dialogue/settings.html",
+    "dialogue/run_api.py", "dialogue/chat.cjs", "dialogue/voice.cjs", "dialogue/engine-install.cjs", "dialogue/7zr.exe", "dialogue/voice-picker.cjs", "dialogue/settings.html",
     "dialogue/settings.js", "dialogue/settings.css",
     "dialogue/taffy-persona.txt", "dsh-link/cordis.patch.yml", "dsh-link/index.js",
     "dsh-link/package.json", "skin-engine/voice/scenes.json", "macos/build_macos.py",

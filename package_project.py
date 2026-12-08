@@ -92,7 +92,7 @@ def sources():
                 "desktop-reminders.cjs", "使用说明.txt", "fei-art/CREDITS.txt", "fei-art/侦探小菲.ico")
     for name in ("main.cjs", "build_macos.py", "mac_smoke.py", "pet.icns"):
         yield "macos/" + name
-    for name in ("install.py", "voice.cjs", "reference.wav", "settings.html", "settings.js", "settings.css",
+    for name in ("install.py", "chat.cjs", "voice.cjs", "reference.wav", "settings.html", "settings.js", "settings.css",
                  "voice-picker.cjs", "engine-install.cjs", "7zr.exe", "run_api.py", "taffy-persona.txt"):
         yield "dialogue/" + name
     for name in ("install.py", "standalone_assets.py", "skin-main.js", "skin-renderer.js", "skin-hit.js", "skin.css",

@@ -23,6 +23,13 @@ def install_chat_persona(text):
     ):
         text = replace(text, anchor, anchor + "\n\t" + addition)
     # Older settings can contain a saved provider key but no persona selection.
+    text = replace(text, "const loaded = readAiSettings(home);", """const loaded = readAiSettings(home);
+        if (loaded?.protocol === "openai-compatible" && loaded.model === "deepseek-flash" &&
+            safeEndpoint(loaded.baseUrl) && loaded.baseUrl && new URL(loaded.baseUrl).origin === "https://api.deepseek.com") {
+            loaded.model = DEFAULT_AI_SETTINGS.model;
+            if (loaded.maxTokens === 1024) loaded.maxTokens = DEFAULT_AI_SETTINGS.maxTokens;
+            if (loaded.timeoutMs === 30000) loaded.timeoutMs = DEFAULT_AI_SETTINGS.timeoutMs;
+        }""")
     text = replace(text, "persistedSchema.parse(loaded), DEFAULT_AI_SETTINGS",
                    "persistedSchema.parse({ chatPersona: DEFAULT_AI_SETTINGS.chatPersona, ...loaded }), DEFAULT_AI_SETTINGS")
     text = replace(text, "whisperIntervalSec: () => ai.getSettings().whisperIntervalSec",
@@ -40,15 +47,93 @@ def install_chat_persona(text):
     return replace(text, "clearApiKey: get('clearApiKey').checked,", "clearApiKey: get('clearApiKey').checked, chatPersona: get('chatPersona').value,")
 
 
+def install_workbench_chat(text):
+    text = replace(text, 'const require = createRequire(import.meta.url);',
+                   'const require = createRequire(import.meta.url);\nconst workbenchChat = require("./dialogue/chat.cjs");')
+    text = replace(text, 'let chatQueue = Promise.resolve();',
+                   'const chatImages = workbenchChat.imageMemory();\n\tlet chatQueue = Promise.resolve();')
+    text = replace(text, 'const chatWithPet = async (petId, text, presentInWorkbench = false)',
+                   'const chatWithPet = async (petId, text, presentInWorkbench = false, images = [], workbench = false)')
+    old = 'const system = petSystemPrompt(found, ctx.standaloneAi?.chatPersona() === "taffy" ? taffyChatPersona : undefined);'
+    text = replace(text, old, '''const preset = ctx.standaloneAi?.chatPersona() === "taffy" ? taffyChatPersona : petPersona(found.conf, found.pet);
+        const oldDefault = "你是桌宠小菲。偶尔用简短、自然的一句话回应主人。";
+        const system = petSystemPrompt(found, [preset === oldDefault ? "" : preset, workbenchChat.assistantPrompt].filter(Boolean).join("\\n\\n"));''')
+    text = replace(text, 'const pool = found.conf.chatImageEnabled === true', 'const pool = !workbench && found.conf.chatImageEnabled === true')
+    text = replace(text, 'const list = sliceMemoryRounds(entry.messages, rounds);',
+                   '''const list = workbenchChat.historyFor(sliceMemoryRounds(entry.messages, rounds), {
+            id: petId, cache: chatImages, workbench, system, current: text, images, limit: MAX_INPUT_CHARS
+        });''')
+    text = replace(text, 'pool, configuredModel(found.conf, "chatModel"));', 'pool, configuredModel(found.conf, "chatModel"), images, workbench);')
+    text = replace(text, 'userText, pool = [], preferred)', 'userText, pool = [], preferred, images = [], workbench = false)')
+    text = replace(text, 'system, history, userText, pool);', 'system, history, userText, pool, images, workbench);')
+    text = replace(text, 'system, history, userText, pool) {', 'system, history, userText, pool, images, workbench) {')
+    text = replace(text, 'const historyMessages = history.map((m) => m.role === "user" ? createUserMessage({\n\t\tcontent: [{\n\t\t\ttype: "text",\n\t\t\ttext: m.content\n\t\t}],',
+                   'const historyMessages = history.map((m) => m.role === "user" ? createUserMessage({\n\t\tcontent: workbenchChat.content(m.content, m.images),')
+    text = replace(text, 'content: [{\n\t\t\t\ttype: "text",\n\t\t\t\ttext: wantImage ? userText + imageInstruction(pool) : userText\n\t\t\t}],',
+                   'content: workbenchChat.content(wantImage ? userText + imageInstruction(pool) : userText, images),')
+    text = replace(text, 'messages: [...historyMessages, createUserMessage({',
+                   'workbenchChat: workbench,\n\t\tmessages: [...historyMessages, createUserMessage({')
+    text = replace(text, 'chatPersona: () => ai.getSettings().chatPersona,',
+                   'chatPersona: () => ai.getSettings().chatPersona,\n\t\t\tchatTimeout: () => ai.getSettings().timeoutMs,')
+    text = replace(text, 'const deadline = AbortSignal.timeout(TIMEOUT_MS);\n\tconst supportsOff = await supportsReasoningOff(ctx, sel.provider, sel.model);\n\tconst wantImage',
+                   'const deadline = AbortSignal.timeout(workbench ? ctx.standaloneAi.chatTimeout() : TIMEOUT_MS);\n\tconst supportsOff = await supportsReasoningOff(ctx, sel.provider, sel.model);\n\tconst wantImage')
+    before, chat = text.split('const historyMessages = history.map', 1)
+    chat = replace(chat, '.join("").trim();\n\tif (!text) return {', '.join("");\n\tif (!text.trim()) return {')
+    text = before + 'const historyMessages = history.map' + chat
+    text = replace(text, 'const now = Date.now();\n\t\tentry.messages.push({',
+                   'const now = Math.max(Date.now(), (Number(entry.messages.at(-1)?.ts) || 0) + 1);\n\t\tentry.messages.push({')
+    text = replace(text, 'role: "user",\n\t\t\tcontent: text,\n\t\t\tts: now',
+                   'role: "user",\n\t\t\tcontent: text || "（发送了 " + images.length + " 张图片）",\n\t\t\t...(images.length ? {imageCount: images.length} : {}),\n\t\t\tts: now')
+    text = replace(text, 'if (!presentInWorkbench) state.writePet', 'chatImages.remember(petId, now, images);\n\t\tif (!presentInWorkbench) state.writePet')
+
+    # Only HTTP requests approved by the standalone token/origin check can carry attachments.
+    # The Electron helper's legacy scheme/pipe route calls handlePetRoute without this flag.
+    text = replace(text, 'const handlePetRoute = async (rawUrl, method, body, signal)', 'const handlePetRoute = async (rawUrl, method, body, signal, desktopChat = false)')
+    text = replace(text, 'body, abort.signal);', 'body, abort.signal, req.workbenchChat === true);')
+    text = replace(text, 'const limit = pathname === "/standalone-ai/settings" ? MAX_SETTINGS_BYTES : MAX_REQUEST_BYTES;',
+                   '''const desktopChat = Boolean(security) && req.method === "POST" && pathname === ROUTE_PREFIX + "/chat" &&
+                new URL(req.url, "http://127.0.0.1").searchParams.get("surface") === "desktop";
+            const limit = desktopChat ? workbenchChat.maxRequestBytes : pathname === "/standalone-ai/settings" ? MAX_SETTINGS_BYTES : MAX_REQUEST_BYTES;''')
+    text = replace(text, 'if (bounded) route(bounded, res, pathname);',
+                   'if (bounded) { bounded.workbenchChat = desktopChat; route(bounded, res, pathname); }')
+    post = text.index('const text = typeof parsed.text === "string" ? parsed.text.trim() : "";', text.index('if (rest === "chat")'))
+    result = text.index('const result = await chatWithPet(petId$1, text, parsed.presentInWorkbench === true);', post)
+    text = text[:post] + '''let input;
+                    try { input = workbenchChat.validateInput(parsed, desktopChat); }
+                    catch (error) { return {kind: "json", status: 200, obj: {ok: false, reason: "bad-request", message: error.message}}; }
+                    ''' + text[result:]
+    text = replace(text, 'chatWithPet(petId$1, text, parsed.presentInWorkbench === true)',
+                   'chatWithPet(petId$1, input.text, parsed.presentInWorkbench === true, input.images, input.workbench)')
+
+    start = text.index('const messages = data.messages.map((message) => ({', text.index('function parseRequest(options, model)'))
+    end = text.index('if (size > MAX_INPUT_CHARS', start)
+    text = text[:start] + '''const messages = data.messages.map(message => workbenchChat.providerMessage(message, textBlock, options.workbenchChat === true))
+        .filter(message => Array.isArray(message.content) || message.content.trim().length > 0);
+    const system = data.system ?? "";
+    const size = system.length + messages.reduce((sum, message) => sum + workbenchChat.textLength(message), 0);
+    ''' + text[end:]
+    text = replace(text, 'request: {\n\t\t\tsystem,\n\t\t\tmessages',
+                   'request: {\n\t\t\tworkbenchChat: options.workbenchChat === true,\n\t\t\tsystem,\n\t\t\tmessages')
+    text = replace(text, 'system: request.system,\n\t\tmessages: request.messages,',
+                   'system: request.system,\n\t\tmessages: request.messages.map(workbenchChat.anthropicMessage),')
+    text = replace(text, 'logger.warn("Standalone AI request failed.");',
+                   '''if ([400, 415, 422].includes(error?.status) && request.messages.some(message => Array.isArray(message.content)))
+                throw new Error("模型未接受这次图文请求，请检查模型的图片支持、图片格式和大小。", {cause: error});
+            logger.warn("Standalone AI request failed.");''')
+    text = replace(text, 'const MAX_INPUT_CHARS = 32768;', 'const MAX_INPUT_CHARS = 131072;')
+    text = replace(text, 'const MAX_OUTPUT_CHARS = 16384;', 'const MAX_OUTPUT_CHARS = 131072;')
+    return replace(text, 'const MAX_EVENTS = 4096;', 'const MAX_EVENTS = 65536;')
+
+
 def install(pet):
     directory = pet / "lib/dialogue"
     directory.mkdir(exist_ok=True)
-    for name in ("voice.cjs", "engine-install.cjs", "7zr.exe", "run_api.py", "reference.wav"):
+    for name in ("chat.cjs", "voice.cjs", "engine-install.cjs", "7zr.exe", "run_api.py", "reference.wav"):
         shutil.copy2(HERE / name, directory / name)
     host = pet / "lib/standalone.js"
     text = host.read_text(encoding="utf-8")
-    text = replace(text, '<legend>模型连接</legend>', '<legend>模型连接</legend><button type="button" id="deepseek-preset">使用 DeepSeek 官方接口</button>')
-    text = replace(text, '例如 deepseek-chat', '例如 deepseek-flash')
+    text = replace(text, '<legend>模型连接</legend>', '<legend>模型连接</legend><button type="button" id="deepseek-preset">使用 DeepSeek V4 Flash（支持识图）</button>')
+    text = replace(text, '例如 deepseek-chat', '例如 deepseek-v4-flash')
     text = replace(text, '</noscript></main>', '</noscript>' + (HERE / "settings.html").read_text(encoding="utf-8") + '</main>')
     text = replace(text, "  const token = new URLSearchParams(location.hash", "  const voiceOnly = new URLSearchParams(location.search).get('view') === 'voice';\n  const token = new URLSearchParams(location.hash")
     text = replace(text, "const settingsStyle = `", "const settingsStyle = `\n" + (HERE / "settings.css").read_text(encoding="utf-8"))
@@ -60,9 +145,16 @@ def install(pet):
         }
         if (pathname === "/standalone-ai/test") {''')
     text = replace(text, 'ai?.dispose();', 'ai?.dispose();\n            require("./dialogue/voice.cjs").stop();')
-    text = replace(text, 'baseUrl: "",\n\tmodel: "",\n\tenabled: false,', 'baseUrl: "https://api.deepseek.com",\n\tmodel: "deepseek-flash",\n\tenabled: false,')
+    text = replace(text, 'baseUrl: "",\n\tmodel: "",\n\tenabled: false,', 'baseUrl: "https://api.deepseek.com",\n\tmodel: "deepseek-v4-flash",\n\tenabled: false,')
+    text = replace(text, 'maxTokens: 1024,\n\ttimeoutMs: 3e4,', 'maxTokens: 8192,\n\ttimeoutMs: 120000,')
+    for ending in ('.optional()', ','):
+        text = replace(text, 'maxTokens: z.number().int().min(128).max(4096)' + ending,
+                       'maxTokens: z.number().int().min(128).max(16384)' + ending)
+        text = replace(text, 'timeoutMs: z.number().int().min(1e3).max(6e4)' + ending,
+                       'timeoutMs: z.number().int().min(1e3).max(180000)' + ending)
+    text = replace(text, 'max="4096" step="1" value="1024"', 'max="16384" step="1" value="8192"')
     text = replace(text, 'model: settings.model,\n\t\t\tmessages,\n\t\t\tstream: true,',
-                   'model: settings.model,\n            ...(new URL(settings.baseUrl).origin === "https://api.deepseek.com" ? {thinking: {type:"disabled"}} : {}),\n\t\t\tmessages,\n\t\t\tstream: true,')
+                   'model: settings.model,\n            ...(new URL(settings.baseUrl).origin === "https://api.deepseek.com" ? {thinking: {type:request.workbenchChat && ["deepseek-v4-flash","deepseek-flash"].includes(settings.model) ? "enabled" : "disabled"}} : {}),\n\t\t\tmessages,\n\t\t\tstream: true,')
     # A provider change must never forward credentials saved for the previous origin.
     text = replace(text, 'const apiKey = clearApiKey ? "" : values.apiKey || previous.apiKey;', '''
         const sameProvider = !values.baseUrl || (previous.baseUrl && new URL(values.baseUrl).origin === new URL(previous.baseUrl).origin);
@@ -80,7 +172,7 @@ def install(pet):
         });''')
     text = replace(text, 'if (lock.locked(petId)) continue;', 'if (lock.locked(petId) || dialogueActive(petId)) continue;')
     text = replace(text, 'publishWhisper(petId).catch(() => {});', 'publishWhisper(petId, true).catch(() => {});')
-    host.write_text(install_chat_persona(text), encoding="utf-8")
+    host.write_text(install_workbench_chat(install_chat_persona(text)), encoding="utf-8")
     helper = pet / "runtime/electron-helper"
     shutil.copy2(HERE / "voice-picker.cjs", helper / "voice-picker.cjs")
     events = helper / "events.js"
