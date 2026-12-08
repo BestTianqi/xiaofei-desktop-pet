@@ -67,12 +67,12 @@ function skinMenu() {
   };
 }
 
-function hostRequest(route, body, timeout, signal) {
+function hostRequest(route, body, timeout, signal, accept) {
   const runtime = JSON.parse(fs.readFileSync(path.join(path.dirname(settingsPath()), 'standalone-runtime.json'), 'utf8'));
   if (runtime.pid !== Number(process.env.DSH_PET_HOST_PID) || !Number.isInteger(runtime.port)) throw Error('桌宠服务已切换，请重新打开工作台。');
   return fetch('http://127.0.0.1:' + runtime.port + route, {
     method: body ? 'POST' : 'GET', redirect: 'error', signal: signal || AbortSignal.timeout(timeout),
-    headers: {'Content-Type':'application/json', 'X-DSH-Pet-Token':runtime.token},
+    headers: {'Content-Type':'application/json', 'X-DSH-Pet-Token':runtime.token, ...(accept && {Accept:accept})},
     body: body ? JSON.stringify(body) : undefined,
   });
 }

@@ -1,5 +1,7 @@
 'use strict';
 
+const { once } = require('node:events');
+
 const maxImages = 4;
 const maxBytes = 8 * 1024 * 1024;
 const maxText = 16000;
@@ -124,4 +126,24 @@ function textLength(message) {
   return message.content.reduce((sum, block) => sum + (block.type === 'text' ? block.text.length : 0), 0);
 }
 
-module.exports = { assistantPrompt, maxRequestBytes, validateInput, imageMemory, historyFor, content, providerMessage, anthropicMessage, textLength };
+async function streamReply(res, signal, generate) {
+  const line = obj => JSON.stringify(obj) + '\n';
+  res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
+  res.flushHeaders();
+  try {
+    const result = await generate({
+      signal,
+      async delta(text, deadline) {
+        deadline.throwIfAborted();
+        if (!res.write(line({type: 'delta', text}))) await once(res, 'drain', {signal: deadline});
+      },
+    });
+    if (!signal.aborted) res.end(line(result.ok ? {type: 'done', text: result.text} :
+      {type: 'error', reason: result.reason, message: result.message || '对话失败。'}));
+  } catch (error) {
+    if (!signal.aborted && !res.destroyed) res.end(line({type: 'error', reason: 'generate-error', message: error.message || '对话失败。'}));
+  }
+  return {kind: 'none'};
+}
+
+module.exports = { assistantPrompt, maxRequestBytes, validateInput, imageMemory, historyFor, content, providerMessage, anthropicMessage, textLength, streamReply };

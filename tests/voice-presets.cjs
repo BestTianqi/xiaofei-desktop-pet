@@ -91,6 +91,27 @@ test('bundled, service and legacy presets through the local API', async t => {
   assert.equal((await post('voice-preview', { ...bundled, preset: 'service' })).status, 200);
   assert.deepEqual(requests.splice(0), [['POST', '/tts', path.join(home, 'reference.wav'), '太棒了，好有成就感呀！']]);
 
+  await t.test('quick toggle persists only enabled and immediately cancels an outstanding reading', async () => {
+    const before = await getVoice();
+    assert.deepEqual(await (await fetch(base + 'voice-enabled')).json(), {enabled:false});
+    assert.equal((await post('voice-enabled', {enabled:'false'})).status, 400);
+    assert.deepEqual(await (await post('voice-enabled', {enabled:true})).json(), {enabled:true});
+    assert.deepEqual(await getVoice(), {...before, enabled:true});
+    let started, release;
+    const speaking = new Promise(resolve => { started = resolve; });
+    const blocked = new Promise(resolve => { release = resolve; });
+    waitForAudio = () => { started(); return blocked; };
+    try {
+      const pending = post('voice-speak', {text:'这句正在合成'});
+      await speaking;
+      assert.deepEqual(await (await post('voice-enabled', {enabled:false})).json(), {enabled:false});
+      assert.equal((await pending).status, 204);
+      assert.equal((await post('voice-speak', {text:'纯文字'})).status, 204);
+      assert.equal(requests.splice(0).length, 1);
+      assert.deepEqual(await getVoice(), before);
+    } finally { waitForAudio = undefined; release(); }
+  });
+
   await t.test('reuse external weights only while reading a single reply', async t => {
     rejectWeights = false;
     const enabled = { ...bundled, enabled: true };

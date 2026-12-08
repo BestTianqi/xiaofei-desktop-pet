@@ -5,10 +5,12 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { createInterface } = require('node:readline');
+const { Readable } = require('node:stream');
 const { setTimeout: delay } = require('node:timers/promises');
 const { test } = require('node:test');
 
-test('authenticated workbench sends images, preserves formatted answers and follows up', async t => {
+async function startHost(t, handleModel) {
   const runtime = process.env.XIAOFEI_RUNTIME || path.resolve(__dirname, '../小菲桌宠/runtime');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaofei-chat-'));
   const data = path.join(home, 'dsh-pet');
@@ -23,6 +25,7 @@ test('authenticated workbench sends images, preserves formatted answers and foll
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     calls.push(JSON.parse(Buffer.concat(chunks)));
+    if (handleModel) return handleModel(calls.at(-1), res);
     const emit = (event, obj) => res.write('event: ' + event + '\ndata: ' + JSON.stringify(obj) + '\n\n');
     if (calls.at(-1).model === 'unavailable') { res.writeHead(400).end('{}'); return; }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -68,6 +71,11 @@ test('authenticated workbench sends images, preserves formatted answers and foll
   await settings('openai-compatible', 'deepseek-v4-flash', 'https://api.deepseek.com');
   configure('both');
   const route = '/dsh-pet-7340/chat?surface=desktop&pet=main';
+  return { data, settings, route, post, headers, calls, answer, userImage, base };
+}
+
+test('authenticated workbench sends images, preserves formatted answers and follows up', async t => {
+  const { data, settings, route, post, headers, calls, answer, userImage } = await startHost(t);
   const chat = async body => (await post(route, { presentInWorkbench: true, ...body })).json();
   assert.equal((await post(route, { images: [userImage] }, {})).status, 403);
   assert.equal((await post(route, {}, { ...headers, origin: 'https://example.com' })).status, 403);
@@ -111,4 +119,55 @@ test('authenticated workbench sends images, preserves formatted answers and foll
   await settings('openai-compatible', 'unavailable');
   assert.equal((await chat({ text: '失败用例' })).ok, false);
   assert.equal(fs.readFileSync(path.join(data, 'memory.json'), 'utf8'), beforeFailure);
+});
+
+test('workbench delivers live model text, commits only complete replies and cancels on disconnect', {timeout: 20000}, async t => {
+  let finish, disconnected;
+  const cancelled = new Promise(resolve => { disconnected = resolve; });
+  const { headers, route, data, base, calls, post } = await startHost(t, (body, res) => {
+    const prompt = body.messages.at(-1).content;
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const delta = fields => res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: fields }] }) + '\n\n');
+    delta({ reasoning_content: 'private analysis' });
+    delta({ content: '第一段\n' });
+    if (prompt === '取消') { res.once('close', disconnected); return; }
+    finish = () => {
+      if (prompt === '失败') { res.end('data: {"error":{"message":"mock error"}}\n\n'); return; }
+      delta({ content: '    缩进' });
+      res.end('data: [DONE]\n\n');
+    };
+  });
+  const streamHeaders = { ...headers, Accept: 'application/x-ndjson' };
+  async function open(text, signal = AbortSignal.timeout(4000)) {
+    const response = await fetch(base + route, {method: 'POST', headers: streamHeaders, signal,
+      body: JSON.stringify({text, presentInWorkbench: true})});
+    assert.match(response.headers.get('content-type'), /application\/x-ndjson/);
+    const lines = createInterface({input: Readable.fromWeb(response.body), crlfDelay: Infinity});
+    return lines[Symbol.asyncIterator]();
+  }
+  const next = async lines => JSON.parse((await lines.next()).value);
+  const history = path.join(data, 'memory.json');
+  const lines = await open('成功');
+  assert.deepEqual(await next(lines), {type: 'delta', text: '第一段\n'});
+  assert(!fs.existsSync(history));
+  finish();
+  assert.deepEqual(await next(lines), {type: 'delta', text: '    缩进'});
+  assert.deepEqual(await next(lines), {type: 'done', text: '第一段\n    缩进'});
+  assert.equal((await lines.next()).done, true);
+  const saved = fs.readFileSync(history, 'utf8');
+  const failure = await open('失败');
+  assert.equal((await next(failure)).type, 'delta');
+  finish();
+  assert.equal((await next(failure)).type, 'error');
+  assert.equal((await failure.next()).done, true);
+  assert.equal(fs.readFileSync(history, 'utf8'), saved);
+  const controller = new AbortController();
+  const partial = await open('取消', controller.signal);
+  assert.equal((await next(partial)).type, 'delta');
+  controller.abort();
+  await partial.next().catch(() => {});
+  await cancelled;
+  assert.equal(fs.readFileSync(history, 'utf8'), saved);
+  assert.equal(calls.length, 3);
+  assert.equal((await post(route, {text: 'unauthorized'}, {Accept: 'application/x-ndjson'})).status, 403);
 });

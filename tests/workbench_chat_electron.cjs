@@ -25,13 +25,23 @@ async function until(label, check) {
 async function test() {
   const requests = [], spoken = [];
   const replyText = '图片说明\n\n    第一行\n\t第二行\n' + '长回答'.repeat(480) + '。尾句。';
-  let fail = true, voice = false, release;
-  require(path.join(helper, 'town-bench.js')).listen(async (route, body, timeout) => {
+  let fail = true, voice = false, release, stream, enabled = false, rejectVoice = false, synthCalls = 0;
+  require(path.join(helper, 'town-bench.js')).listen(async (route, body, timeout, signal, accept) => {
     if (route === '/standalone-ai/settings') return Response.json({enabled:true, hasKey:true});
+    if (route === '/standalone-ai/voice-enabled') {
+      if (body && rejectVoice) return Response.json({error:'请先配置语音服务'}, {status:400});
+      if (body) enabled = body.enabled;
+      return Response.json({enabled});
+    }
     if (route === '/standalone-ai/dialogue-active') return new Response();
     assert.equal(route, '/dsh-pet-7340/chat?surface=desktop&pet=main');
     assert(timeout > 180000);
     requests.push(body);
+    assert.equal(accept, 'application/x-ndjson');
+    if (stream) {
+      const start = stream;
+      return new Response(new ReadableStream({start}), {headers:{'Content-Type':'application/x-ndjson'}});
+    }
     return Response.json(fail ? {ok:false, message:'模型无法识图'} : {ok:true, text:replyText});
   }, () => null, () => true);
   const wav = Buffer.alloc(44 + 1600);
@@ -40,6 +50,7 @@ async function test() {
   wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32);
   wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
   ipcMain.handle('skin:speak-reply', async (_event, sentence) => {
+    synthCalls++;
     if (!voice) return null;
     spoken.push(sentence);
     if (voice === 'pause' && spoken.length === 2) await new Promise(resolve => { release = resolve; });
@@ -56,6 +67,12 @@ async function test() {
   const count = () => run("document.querySelectorAll('#attachments button').length");
   const send = () => run("document.querySelector('form').requestSubmit()");
   const status = () => run("document.querySelector('#chat-status').textContent");
+  const quick = () => run("document.querySelector('#read-aloud').checked");
+  const toggle = async () => {
+    await until('Switch not ready', () => run("!document.querySelector('#read-aloud').disabled"));
+    await run("document.querySelector('#read-aloud').click()");
+    await until('Switch not saved', () => run("!document.querySelector('#read-aloud').disabled"));
+  };
   await until('Chat view not ready', () => run("document.body.className === 'panel'"));
   const imagePath = path.join(home, 'screenshot.png');
   fs.writeFileSync(imagePath, Buffer.from(png, 'base64'));
@@ -105,6 +122,9 @@ async function test() {
   assert.equal(await run("var selection = getSelection(), range = document.createRange(); range.selectNodeContents(document.querySelector('.pet-reply p')); selection.removeAllRanges(); selection.addRange(range); selection.toString();"), replyText);
 
   voice = true;
+  assert.equal(synthCalls, 0);
+  await toggle();
+  assert.equal(enabled, true);
   await transfer('paste'); await send();
   await until('Long reply playback did not complete', async () => spoken.length > 3 && (await status()) === '');
   assert.equal(requests[2].text, '');
@@ -123,7 +143,60 @@ async function test() {
   await open();
   await until('History did not return', () => run("document.body.className === 'panel' && document.querySelectorAll('.pet-reply').length === 3"));
   assert.deepEqual(requests[3], {text:longPrompt, presentInWorkbench:true});
-  console.log('Electron passed file selection, clipboard/drop events, preview/removal, limits, retry/reopen, image-only and text-only IPC, whitespace, selection, long speech and interrupted history.');
+
+  let writer;
+  const push = frame => {
+    const bytes = Buffer.from(JSON.stringify(frame) + '\n');
+    for (let n = 0; n < bytes.length; n += 7) writer.enqueue(bytes.subarray(n, n + 7));
+  };
+  stream = controller => { writer = controller; push({type:'delta',text:'首段\n'}); };
+  const textRequest = async () => {
+    writer = null;
+    await run("document.querySelector('textarea').value='继续'");
+    await send();
+    await until('Stream did not open', () => writer);
+  };
+  const end = () => { push({type:'done',text:'首段\n\n    最终段落。'}); writer.close(); };
+  const last = () => run("document.querySelector('.pet-reply:last-child p')?.textContent");
+  await toggle();
+  assert.equal(await quick(), false);
+  let before = synthCalls;
+  await textRequest();
+  await until('First textual delta blocked on final response', async () => await last() === '首段\n');
+  push({type:'delta',text:'临时内容'});
+  end();
+  await until('Final answer failed to reconcile', async () => await last() === '首段\n\n    最终段落。');
+  assert.equal(synthCalls, before);
+  await toggle();
+  await textRequest();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(await run("document.querySelectorAll('.pet-reply').length"), 4);
+  await toggle();
+  await until('Mute did not immediately show received deltas', async () => await last() === '首段\n');
+  await toggle();
+  end();
+  await until('Mid-stream toggle lost or duplicated final answer', async () => await last() === '首段\n\n    最终段落。');
+  assert.equal(await run("document.querySelectorAll('.pet-reply').length"), 5);
+  assert.equal(synthCalls, before);
+
+  stream = null; spoken.length = 0; release = null;
+  await run("document.querySelector('textarea').value='中断朗读'");
+  await send();
+  await until('TTS not waiting at the second sentence', async () => release && await run("document.querySelectorAll('.pet-reply').length === 6"));
+  before = synthCalls;
+  await toggle();
+  await until('Mute did not immediately finish text', async () => await last() === replyText);
+  release();
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(synthCalls, before);
+  assert.equal(await status(), '');
+  rejectVoice = true; await toggle();
+  assert.equal(await quick(), false);
+  assert.match(await run("document.querySelector('#voice-feedback').textContent"), /请先配置语音服务/);
+  rejectVoice = false; enabled = true;
+  await run("window.dispatchEvent(new Event('focus'))");
+  await until('External voice setting did not refresh on focus', quick);
+  console.log('Electron passed image input and history, complete long speech, first streamed text, final reconciliation, zero muted synthesis, mid-request and mid-speech mute, stale WAV suppression, failed setting and focus synchronization.');
 }
 process.once('exit', () => {
   try { fs.rmSync(home, {recursive:true, force:true}); } catch {}

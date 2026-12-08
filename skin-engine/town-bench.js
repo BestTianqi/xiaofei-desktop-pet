@@ -23,6 +23,7 @@ function listen(hostRequest, getSize, saveSize) {
   let petId, initialTab, tree, session = 0;
   let dialogueHold, hasConversation = false;
   let resizing;
+  let activeChat;
 
   function rememberSize() {
     if (!panel || !window || window.isDestroyed()) return;
@@ -52,6 +53,7 @@ function listen(hostRequest, getSize, saveSize) {
 
   function hide() {
     resizing = null;
+    activeChat?.abort();
     rememberSize();
     releaseDialogue();
     if (owner && !owner.isDestroyed()) {
@@ -227,7 +229,15 @@ function listen(hostRequest, getSize, saveSize) {
     const settings = await response.json();
     return !!(settings.enabled && settings.hasKey);
   });
-  ipcMain.handle('workbench:chat', async (event, text, images = []) => {
+  ipcMain.handle('workbench:voice-enabled', async (event, enabled) => {
+    if (!inPanel(event)) throw Error('请重新打开工作台。');
+    if (enabled !== undefined && typeof enabled !== 'boolean') throw Error('语音开关无效。');
+    const response = await hostRequest('/standalone-ai/voice-enabled', enabled === undefined ? null : {enabled}, 10000);
+    const result = await response.json();
+    if (!response.ok || typeof result.enabled !== 'boolean') return {error:result.error || result.message || '读取或保存语音开关失败。'};
+    return {enabled:result.enabled};
+  });
+  ipcMain.handle('workbench:chat', async (event, text, images = [], requestId) => {
     if (!inPanel(event)) throw Error('请重新打开工作台。');
     if (typeof text !== 'string' || text.length > 16000) throw Error('每条消息最多 16000 字。');
     if (!Array.isArray(images) || images.length > 4) throw Error('每条消息最多 4 张图片。');
@@ -243,11 +253,37 @@ function listen(hostRequest, getSize, saveSize) {
     const route = '/dsh-pet-7340/chat?surface=desktop&pet=' + encodeURIComponent(petId);
     const payload = {text, presentInWorkbench:true};
     if (images.length) payload.images = images;
-    const response = await hostRequest(route, payload, 190000);
-    const result = await response.json();
-    if (turn !== session) return null;
-    if (!response.ok || !result.ok || !result.text) return {error:result.message || '对话失败，请检查 AI 对话设置。'};
-    return {text:result.text};
+    if (!Number.isSafeInteger(requestId)) throw Error('无效的对话序号。');
+    activeChat?.abort();
+    const request = activeChat = new AbortController();
+    try {
+      const timeout = 190000;
+      const response = await hostRequest(route, payload, timeout, AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]), 'application/x-ndjson');
+      if (response.ok && response.headers.get('content-type')?.includes('application/x-ndjson')) {
+        let buffer = '';
+        for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+          if (session !== turn || activeChat !== request) return null;
+          buffer += chunk;
+          let end;
+          while ((end = buffer.indexOf('\n')) !== -1) {
+            const line = buffer.slice(0, end).trim();
+            buffer = buffer.slice(end + 1);
+            if (!line) continue;
+            const frame = JSON.parse(line);
+            if (frame.type === 'delta' && typeof frame.text === 'string') event.sender.send('workbench:delta', requestId, frame.text);
+            if (frame.type === 'done' && typeof frame.text === 'string' && frame.text) return {text:frame.text};
+            if (frame.type === 'error') return {error:frame.message || '对话中断，请重试。'};
+          }
+        }
+        return {error:'回复传输中断，请重试。'};
+      }
+      const result = await response.json();
+      if (turn !== session) return null;
+      if (!response.ok || !result.ok || !result.text) return {error:result.message || '对话失败，请检查 AI 对话设置。'};
+      return {text:result.text};
+    } finally {
+      if (activeChat === request) activeChat = null;
+    }
   });
 }
 

@@ -80,6 +80,8 @@ const input = $('textarea'), form = $('form'), status = $('#chat-status'), messa
 let tree = [], levels = [], session = 0, answer = 0, pending = false;
 let speech, speechUrl, finishSpeech, synthesisQueue = Promise.resolve();
 let completeReply;
+let activeTurn, voiceEnabled = false, voiceRevision = 0, savingVoice = false;
+const quickVoice = $('#read-aloud'), voiceFeedback = $('#voice-feedback');
 const draftImages = [];
 const fileInput = $('#image-files'), tray = $('#attachments'), chatPage = $('#chat');
 function renderDraftImages() {
@@ -189,7 +191,13 @@ function stopSpeech() {
   if (speechUrl) { URL.revokeObjectURL(speechUrl); speechUrl = null; }
   finishSpeech?.(); finishSpeech = null;
 }
+function discardPendingRows() {
+  if (!pending || !activeTurn) return;
+  activeTurn.mine?.remove();
+  activeTurn.row?.parentElement.remove();
+}
 function cancelReply() {
+  discardPendingRows();
   answer++; completeReply?.(); stopSpeech(); dialogue('idle');
   setChatBusy(false); status.textContent = '';
 }
@@ -279,7 +287,7 @@ function tab(name) {
     button.setAttribute('aria-pressed',String(selected));
     document.getElementById(button.dataset.tab).hidden = !selected;
   }
-  if (name === 'chat') input.focus();
+  if (name === 'chat') { input.focus(); refreshVoice(); }
   else if (name === 'clips') loadClips();
   else if (name === 'menu') $('#items button')?.focus({preventScroll:true});
 }
@@ -318,6 +326,69 @@ function message(text, mine, images = []) {
   messages.scrollTop = messages.scrollHeight;
   return p;
 }
+function showPrompt(turn) {
+  if (!turn.mine) turn.mine = message(turn.prompt, true, turn.images);
+}
+function showDelta(turn, text) {
+  if (!text) return;
+  showPrompt(turn);
+  if (!turn.row) turn.row = message('', false);
+  const following = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 6;
+  turn.row.append(text);
+  if (following) messages.scrollTop = messages.scrollHeight;
+  status.textContent = '';
+}
+window.workbench.onDelta((id, text) => {
+  if (id !== answer || activeTurn?.id !== id || !pending) return;
+  activeTurn.buffer += text;
+  if (!activeTurn.speaks) showDelta(activeTurn, text);
+});
+function applyVoice(enabled) {
+  quickVoice.checked = voiceEnabled = enabled;
+  const turn = activeTurn;
+  if (enabled || !turn?.speaks || turn.id !== answer) return;
+  turn.speaks = false;
+  stopSpeech();
+  if (completeReply) {
+    completeReply();
+    dialogue('text', turn.final);
+    status.textContent = '';
+  } else if (pending) {
+    showDelta(turn, turn.buffer);
+  }
+}
+async function refreshVoice() {
+  if (savingVoice || !document.body.classList.contains('panel') || chatPage.hidden) return;
+  const revision = ++voiceRevision;
+  try {
+    const result = await window.workbench.voiceEnabled();
+    if (revision !== voiceRevision) return;
+    if (result.error) throw Error(result.error);
+    applyVoice(result.enabled);
+    voiceFeedback.textContent = '';
+  } catch (error) {
+    if (revision === voiceRevision) voiceFeedback.textContent = error.message;
+  } finally {
+    if (revision === voiceRevision) quickVoice.disabled = false;
+  }
+}
+quickVoice.onchange = async () => {
+  const enabled = quickVoice.checked, previous = voiceEnabled;
+  voiceRevision++; savingVoice = true; quickVoice.disabled = true;
+  voiceFeedback.textContent = '';
+  if (!enabled) applyVoice(false);
+  try {
+    const result = await window.workbench.voiceEnabled(enabled);
+    if (result.error) throw Error(result.error);
+    applyVoice(result.enabled);
+  } catch (error) {
+    applyVoice(previous);
+    voiceFeedback.textContent = error.message;
+  } finally {
+    savingVoice = false; quickVoice.disabled = false;
+  }
+};
+window.addEventListener('focus', refreshVoice);
 const sentenceBreaks = new Intl.Segmenter('zh-CN', {granularity: 'sentence'});
 function replySentences(text) {
   const parts = [];
@@ -335,9 +406,12 @@ function replySentences(text) {
   // A code block or an unpunctuated paragraph can be longer than one TTS request.
   return parts.flatMap(part => part.match(/[\s\S]{1,500}/gu));
 }
+function canSpeak(turn) {
+  return turn === answer && activeTurn?.speaks && voiceEnabled;
+}
 function synthesizeSentence(sentence, turn) {
   const request = synthesisQueue.then(() => {
-    if (turn === answer && sentence.trim()) return window.workbench.speak(sentence.trim());
+    if (canSpeak(turn) && sentence.trim()) return window.workbench.speak(sentence.trim());
   });
   synthesisQueue = request.catch(() => {});
   return request;
@@ -380,24 +454,24 @@ async function readReply(text, turn) {
     let next = sentences.length && synthesizeSentence(sentences[0], turn);
     for (let i = 0; i < sentences.length; i++) {
       const bytes = await next;
-      if (turn !== answer) return;
+      if (!canSpeak(turn)) return;
       const sentence = sentences[i];
       if (!bytes && sentence.trim()) break;
       if (i + 1 < sentences.length) next = synthesizeSentence(sentences[i + 1], turn);
       if (!bytes) { append(sentence); continue; }
       await playSentence(bytes, duration => {
-        if (turn !== answer) return;
+        if (!canSpeak(turn)) return;
         append(sentence);
         dialogue('speaking', sentence.trim(), duration);
         status.textContent = '小菲正在朗读…';
       });
-      if (turn !== answer) return;
+      if (!canSpeak(turn)) return;
     }
     if (shown < text.length) showText();
     else { complete(); dialogue('idle'); }
     status.textContent = '';
   } catch {
-    if (turn !== answer) return;
+    if (!canSpeak(turn)) return;
     showText();
     status.textContent = '朗读失败，已显示文字回复。请在语音设置中试听。';
   }
@@ -408,18 +482,27 @@ form.onsubmit = async event => {
   if ((!text.trim() && !draftImages.length) || pending) return;
   const current = session, turn = ++answer;
   completeReply?.(); stop(); stopSpeech(); setChatBusy(true);
+  const state = activeTurn = {id:turn, speaks:voiceEnabled, prompt:text, buffer:''};
   status.textContent = '小菲思考中…'; dialogue('thinking');
   try {
-    const images = await Promise.all(draftImages.map(readImage));
+    state.images = await Promise.all(draftImages.map(readImage));
     if (current !== session || turn !== answer) return;
-    const reply = await window.workbench.chat(text, images);
+    const reply = await window.workbench.chat(text, state.images, turn);
     if (current !== session || turn !== answer || !reply) return;
     if (reply.error) throw Error(reply.error);
-    message(text, true, images);
+    showPrompt(state);
     input.value = ''; clearDraftImages(); setChatBusy(false); input.focus();
-    await readReply(reply.text, turn);
+    state.final = reply.text;
+    if (state.speaks && voiceEnabled) await readReply(reply.text, turn);
+    else {
+      if (!state.row) state.row = message(reply.text, false);
+      else if (state.row.textContent !== reply.text) state.row.textContent = reply.text;
+      dialogue('text', reply.text);
+      status.textContent = '';
+    }
   } catch (error) {
     if (current !== session || turn !== answer) return;
+    discardPendingRows();
     dialogue('idle');
     status.textContent = error.message; $('#settings').hidden = false;
   } finally {
@@ -443,6 +526,7 @@ window.workbench.onView((view, initialTab, id, petId) => {
   if (view !== 'panel' && view !== 'hidden') return;
   if (view === 'panel' && id === viewId) { tab(initialTab); return; }
   viewId = id;
+  discardPendingRows();
   const current = ++session; answer++; completeReply?.(); setChatBusy(false);
   stop(); stopSpeech(); caption.textContent = ''; levels = []; tree = [];
   status.textContent = ''; $('#choice').textContent = '';

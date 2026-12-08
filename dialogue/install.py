@@ -53,7 +53,7 @@ def install_workbench_chat(text):
     text = replace(text, 'let chatQueue = Promise.resolve();',
                    'const chatImages = workbenchChat.imageMemory();\n\tlet chatQueue = Promise.resolve();')
     text = replace(text, 'const chatWithPet = async (petId, text, presentInWorkbench = false)',
-                   'const chatWithPet = async (petId, text, presentInWorkbench = false, images = [], workbench = false)')
+                   'const chatWithPet = async (petId, text, presentInWorkbench = false, images = [], workbench = false, live)')
     old = 'const system = petSystemPrompt(found, ctx.standaloneAi?.chatPersona() === "taffy" ? taffyChatPersona : undefined);'
     text = replace(text, old, '''const preset = ctx.standaloneAi?.chatPersona() === "taffy" ? taffyChatPersona : petPersona(found.conf, found.pet);
         const oldDefault = "你是桌宠小菲。偶尔用简短、自然的一句话回应主人。";
@@ -63,10 +63,11 @@ def install_workbench_chat(text):
                    '''const list = workbenchChat.historyFor(sliceMemoryRounds(entry.messages, rounds), {
             id: petId, cache: chatImages, workbench, system, current: text, images, limit: MAX_INPUT_CHARS
         });''')
-    text = replace(text, 'pool, configuredModel(found.conf, "chatModel"));', 'pool, configuredModel(found.conf, "chatModel"), images, workbench);')
-    text = replace(text, 'userText, pool = [], preferred)', 'userText, pool = [], preferred, images = [], workbench = false)')
-    text = replace(text, 'system, history, userText, pool);', 'system, history, userText, pool, images, workbench);')
-    text = replace(text, 'system, history, userText, pool) {', 'system, history, userText, pool, images, workbench) {')
+    text = replace(text, 'pool, configuredModel(found.conf, "chatModel"));', 'pool, configuredModel(found.conf, "chatModel"), images, workbench, live);')
+    text = replace(text, 'userText, pool = [], preferred)', 'userText, pool = [], preferred, images = [], workbench = false, live)')
+    text = replace(text, 'system, history, userText, pool);\n\t\tif (result.ok) return result;',
+                   'system, history, userText, pool, images, workbench, live);\n\t\tif (result.ok || live) return result;')
+    text = replace(text, 'system, history, userText, pool) {', 'system, history, userText, pool, images, workbench, live) {')
     text = replace(text, 'const historyMessages = history.map((m) => m.role === "user" ? createUserMessage({\n\t\tcontent: [{\n\t\t\ttype: "text",\n\t\t\ttext: m.content\n\t\t}],',
                    'const historyMessages = history.map((m) => m.role === "user" ? createUserMessage({\n\t\tcontent: workbenchChat.content(m.content, m.images),')
     text = replace(text, 'content: [{\n\t\t\t\ttype: "text",\n\t\t\t\ttext: wantImage ? userText + imageInstruction(pool) : userText\n\t\t\t}],',
@@ -76,10 +77,15 @@ def install_workbench_chat(text):
     text = replace(text, 'chatPersona: () => ai.getSettings().chatPersona,',
                    'chatPersona: () => ai.getSettings().chatPersona,\n\t\t\tchatTimeout: () => ai.getSettings().timeoutMs,')
     text = replace(text, 'const deadline = AbortSignal.timeout(TIMEOUT_MS);\n\tconst supportsOff = await supportsReasoningOff(ctx, sel.provider, sel.model);\n\tconst wantImage',
-                   'const deadline = AbortSignal.timeout(workbench ? ctx.standaloneAi.chatTimeout() : TIMEOUT_MS);\n\tconst supportsOff = await supportsReasoningOff(ctx, sel.provider, sel.model);\n\tconst wantImage')
+                   'const timeout = AbortSignal.timeout(workbench ? ctx.standaloneAi.chatTimeout() : TIMEOUT_MS);\n\tconst deadline = live ? AbortSignal.any([timeout, live.signal]) : timeout;\n\tconst supportsOff = await supportsReasoningOff(ctx, sel.provider, sel.model);\n\tconst wantImage')
     before, chat = text.split('const historyMessages = history.map', 1)
     chat = replace(chat, '.join("").trim();\n\tif (!text) return {', '.join("");\n\tif (!text.trim()) return {')
+    chat = replace(chat, 'for await (const chunk of llm.stream(options)) assembler.push(chunk);', '''for await (const chunk of llm.stream(options)) {
+            assembler.push(chunk);
+            if (live && chunk.type === "text" && chunk.text) await live.delta(chunk.text, deadline);
+        }''')
     text = before + 'const historyMessages = history.map' + chat
+    text = replace(text, 'if (!generated.ok) return generated;', 'if (!generated.ok) return generated;\n\t\tlive?.signal.throwIfAborted();')
     text = replace(text, 'const now = Date.now();\n\t\tentry.messages.push({',
                    'const now = Math.max(Date.now(), (Number(entry.messages.at(-1)?.ts) || 0) + 1);\n\t\tentry.messages.push({')
     text = replace(text, 'role: "user",\n\t\t\tcontent: text,\n\t\t\tts: now',
@@ -88,8 +94,9 @@ def install_workbench_chat(text):
 
     # Only HTTP requests approved by the standalone token/origin check can carry attachments.
     # The Electron helper's legacy scheme/pipe route calls handlePetRoute without this flag.
-    text = replace(text, 'const handlePetRoute = async (rawUrl, method, body, signal)', 'const handlePetRoute = async (rawUrl, method, body, signal, desktopChat = false)')
-    text = replace(text, 'body, abort.signal);', 'body, abort.signal, req.workbenchChat === true);')
+    text = replace(text, 'const handlePetRoute = async (rawUrl, method, body, signal)', 'const handlePetRoute = async (rawUrl, method, body, signal, desktopChat = false, streamResponse)')
+    text = replace(text, 'body, abort.signal);',
+                   'body, abort.signal, req.workbenchChat === true, req.workbenchChat && req.headers.accept === "application/x-ndjson" ? res : undefined);')
     text = replace(text, 'const limit = pathname === "/standalone-ai/settings" ? MAX_SETTINGS_BYTES : MAX_REQUEST_BYTES;',
                    '''const desktopChat = Boolean(security) && req.method === "POST" && pathname === ROUTE_PREFIX + "/chat" &&
                 new URL(req.url, "http://127.0.0.1").searchParams.get("surface") === "desktop";
@@ -102,8 +109,10 @@ def install_workbench_chat(text):
                     try { input = workbenchChat.validateInput(parsed, desktopChat); }
                     catch (error) { return {kind: "json", status: 200, obj: {ok: false, reason: "bad-request", message: error.message}}; }
                     ''' + text[result:]
-    text = replace(text, 'chatWithPet(petId$1, text, parsed.presentInWorkbench === true)',
-                   'chatWithPet(petId$1, input.text, parsed.presentInWorkbench === true, input.images, input.workbench)')
+    text = replace(text, 'const result = await chatWithPet(petId$1, text, parsed.presentInWorkbench === true);',
+                   '''const generate = live => chatWithPet(petId$1, input.text, parsed.presentInWorkbench === true, input.images, input.workbench, live);
+                    if (input.workbench && streamResponse) return workbenchChat.streamReply(streamResponse, signal, generate);
+                    const result = await generate();''')
 
     start = text.index('const messages = data.messages.map((message) => ({', text.index('function parseRequest(options, model)'))
     end = text.index('if (size > MAX_INPUT_CHARS', start)
@@ -139,7 +148,7 @@ def install(pet):
     text = replace(text, "const settingsStyle = `", "const settingsStyle = `\n" + (HERE / "settings.css").read_text(encoding="utf-8"))
     text = replace(text, '  if (!token) { message(', (HERE / "settings.js").read_text(encoding="utf-8") + '\n  if (!token) { message(')
     text = replace(text, "style-src 'self'; connect-src", "style-src 'self'; media-src blob:; connect-src")
-    text = replace(text, 'if (pathname === "/standalone-ai/test") {', '''if (["/standalone-ai/voice", "/standalone-ai/voice-preview", "/standalone-ai/voice-speak", "/standalone-ai/dialogue-active", "/standalone-ai/voice-install", "/standalone-ai/voice-install-preview"].includes(pathname)) {
+    text = replace(text, 'if (pathname === "/standalone-ai/test") {', '''if (["/standalone-ai/voice", "/standalone-ai/voice-enabled", "/standalone-ai/voice-preview", "/standalone-ai/voice-speak", "/standalone-ai/dialogue-active", "/standalone-ai/voice-install", "/standalone-ai/voice-install-preview"].includes(pathname)) {
             require("./dialogue/voice.cjs").handle(req, res, pathname).catch(error => fail(res, error, options.logger));
             return;
         }

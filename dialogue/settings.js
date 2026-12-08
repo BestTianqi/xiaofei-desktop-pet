@@ -145,6 +145,11 @@ async function checkInstall(start = false) {
   }
 }
 voice('install').onclick = () => checkInstall(true);
+window.addEventListener('focus', () => {
+  if (token && savedVoice && !savingVoice && !installing) {
+    readVoiceSettings().catch(e => { voice('status').textContent = e.message; });
+  }
+});
 if (token) readVoiceSettings().then(() => {
   voice('status').textContent = '';
 }).catch(e => { voice('status').textContent = e.message; }).finally(() => {
