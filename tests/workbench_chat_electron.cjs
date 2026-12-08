@@ -25,7 +25,7 @@ async function until(label, check) {
 async function test() {
   const requests = [], spoken = [];
   const replyText = '图片说明\n\n    第一行\n\t第二行\n' + '长回答'.repeat(480) + '。尾句。';
-  let fail = true, voice = false, release, stream, enabled = false, rejectVoice = false, synthCalls = 0;
+  let fail = true, voice = false, release, stream, enabled = false, rejectVoice = false, synthCalls = 0, synthesize;
   require(path.join(helper, 'town-bench.js')).listen(async (route, body, timeout, signal, accept) => {
     if (route === '/standalone-ai/settings') return Response.json({enabled:true, hasKey:true});
     if (route === '/standalone-ai/voice-enabled') {
@@ -53,6 +53,7 @@ async function test() {
     synthCalls++;
     if (!voice) return null;
     spoken.push(sentence);
+    if (synthesize) return synthesize(sentence);
     if (voice === 'pause' && spoken.length === 2) await new Promise(resolve => { release = resolve; });
     return new Uint8Array(wav);
   });
@@ -144,12 +145,13 @@ async function test() {
   await until('History did not return', () => run("document.body.className === 'panel' && document.querySelectorAll('.pet-reply').length === 3"));
   assert.deepEqual(requests[3], {text:longPrompt, presentInWorkbench:true});
 
-  let writer;
+  let writer, opening = '首段';
   const push = frame => {
     const bytes = Buffer.from(JSON.stringify(frame) + '\n');
     for (let n = 0; n < bytes.length; n += 7) writer.enqueue(bytes.subarray(n, n + 7));
   };
-  stream = controller => { writer = controller; push({type:'delta',text:'首段\n'}); };
+  const openStream = controller => { writer = controller; if (opening) push({type:'delta',text:opening}); };
+  stream = openStream;
   const textRequest = async () => {
     writer = null;
     await run("document.querySelector('textarea').value='继续'");
@@ -162,7 +164,7 @@ async function test() {
   assert.equal(await quick(), false);
   let before = synthCalls;
   await textRequest();
-  await until('First textual delta blocked on final response', async () => await last() === '首段\n');
+  await until('First textual delta blocked on final response', async () => await last() === '首段');
   push({type:'delta',text:'临时内容'});
   end();
   await until('Final answer failed to reconcile', async () => await last() === '首段\n\n    最终段落。');
@@ -172,7 +174,7 @@ async function test() {
   await new Promise(resolve => setTimeout(resolve, 150));
   assert.equal(await run("document.querySelectorAll('.pet-reply').length"), 4);
   await toggle();
-  await until('Mute did not immediately show received deltas', async () => await last() === '首段\n');
+  await until('Mute did not immediately show received deltas', async () => await last() === '首段');
   await toggle();
   end();
   await until('Mid-stream toggle lost or duplicated final answer', async () => await last() === '首段\n\n    最终段落。');
@@ -196,7 +198,95 @@ async function test() {
   rejectVoice = false; enabled = true;
   await run("window.dispatchEvent(new Event('focus'))");
   await until('External voice setting did not refresh on focus', quick);
-  console.log('Electron passed image input and history, complete long speech, first streamed text, final reconciliation, zero muted synthesis, mid-request and mid-speech mute, stale WAV suppression, failed setting and focus synchronization.');
+
+  // Observe real Chromium media events after the player's listeners. No fake Audio or clock.
+  await run(
+    "window.playEvents = []; const nativePlay = HTMLMediaElement.prototype.play;" +
+    "HTMLMediaElement.prototype.play = function(...args) {" +
+    "  if (this.src.startsWith('blob:')) {" +
+    "    for (const phase of ['playing','ended','error']) this.addEventListener(phase, event => {" +
+    "      window.playEvents.push({phase, trusted:event.isTrusted, duration:this.duration," +
+    "        text:document.querySelector('.pet-reply:last-child p')?.textContent || ''});" +
+    "    },{once:true});" +
+    "  } return nativePlay.apply(this,args);" +
+    "}; void 0;");
+  const events = () => run("window.playEvents");
+  const playing = async () => (await events()).filter(event => event.phase === 'playing');
+  const clearEvents = () => run("window.playEvents.length = 0");
+  const delta = text => push({type:'delta',text});
+  const finish = text => { push({type:'done',text}); writer.close(); };
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  stream = openStream; opening = ''; voice = true; spoken.length = 0;
+  let allowFirst, first = '正在检查第一句。', second = '这是第二句！', tail = '结尾没有标点';
+  let full = first + second + tail;
+  synthesize = sentence => sentence === first
+    ? new Promise(resolve => { allowFirst = () => resolve(new Uint8Array(wav)); })
+    : new Uint8Array(wav);
+  await textRequest();
+  delta('正在检查第'); delta('一句');
+  await pause(130);
+  assert.equal(spoken.length, 0, 'An unfinished short sentence reached TTS');
+  delta('。这');
+  await until('Complete streamed sentence did not reach TTS before done', () => allowFirst);
+  assert(!(await last() || '').includes(first), 'Sentence appeared before playback');
+  assert.deepEqual(await playing(), []);
+  allowFirst();
+  await until('First real WAV did not start before model completion', async () => (await playing()).length === 1);
+  assert.equal((await playing())[0].text, first);
+  delta('是第二'); delta('句！'); delta('结尾没'); delta('有标点');
+  await until('Second sentence did not play while the model stream was open', async () => (await playing()).length === 2);
+  assert.deepEqual(spoken, [first,second], 'Unpunctuated tail reached TTS too soon');
+  assert.equal((await playing())[1].text, first + second);
+  finish(full);
+  await until('Final unpunctuated tail did not play', async () => (await events()).filter(e => e.phase === 'ended').length === 3);
+  const playback = await events();
+  assert.deepEqual(playback.map(e => e.phase), ['playing','ended','playing','ended','playing','ended']);
+  assert(playback.every(e => e.trusted && e.duration > 0));
+  assert.deepEqual(playback.filter(e => e.phase === 'playing').map(e => e.text), [first, first+second, full]);
+  assert.deepEqual(spoken, [first,second,tail]);
+  assert.equal(await last(), full);
+
+  // Mute while the next WAV is synthesizing and the provider is still writing.
+  await clearEvents(); spoken.length = 0;
+  first = '先读这一句。'; second = '不要播放这句。'; tail = '静音后收到的结尾'; full = first + second + tail;
+  let late;
+  synthesize = sentence => sentence === second
+    ? new Promise(resolve => { late = () => resolve(new Uint8Array(wav)); })
+    : new Uint8Array(wav);
+  await textRequest();
+  delta(first + second + '静');
+  await until('Second WAV did not queue during streaming', async () => late && (await playing()).length === 1);
+  await toggle();
+  await until('Streaming mute did not reveal buffered words exactly once', async () => await last() === first + second + '静');
+  before = synthCalls;
+  late(); delta(tail.slice(1)); finish(full);
+  await until('Muted stream did not finish', async () => await last() === full);
+  await pause(220);
+  assert.equal((await playing()).length, 1, 'A stale streaming WAV played after mute');
+  assert.equal(synthCalls, before);
+
+  // An undecodable second WAV still leaves a complete, ordered written answer.
+  await toggle(); await clearEvents(); spoken.length = 0;
+  first = '第一段可以播放。'; second = '第二段解码失败。'; tail = '剩余内容'; full = first + second + tail;
+  synthesize = sentence => sentence === second ? Uint8Array.of(0,1,2,3) : new Uint8Array(wav);
+  await textRequest(); delta(first + second + tail);
+  await until('Chromium did not report the invalid second WAV', async () => (await events()).some(e => e.phase === 'error'));
+  finish(full);
+  await until('TTS failure lost text or left the draft locked', async () => await last() === full && await run("!document.querySelector('#send').disabled"));
+  assert.deepEqual((await playing()).map(e => e.text), [first]);
+
+  // A failed model turn must not resurrect an in-flight WAV or an assistant row on retry.
+  await clearEvents(); spoken.length = 0; late = null;
+  const rows = await run("document.querySelectorAll('.pet-reply').length");
+  synthesize = () => new Promise(resolve => { late = () => resolve(new Uint8Array(wav)); });
+  await textRequest(); delta('这个结果已过期。后');
+  await until('Failed-stream WAV did not enter synthesis', () => late);
+  push({type:'error',message:'模型流已断开'}); writer.close();
+  await until('Model failure did not restore retryable draft', async () => (await status()).includes('模型流已断开') && await run("document.querySelector('textarea').value === '继续' && !document.querySelector('#send').disabled"));
+  late(); await pause(220);
+  assert.equal((await playing()).length, 0);
+  assert.equal(await run("document.querySelectorAll('.pet-reply').length"), rows);
+  console.log('Electron passed images, drafts, text streaming and settings, plus real ordered WAV playback before the model finished, sentence boundaries, unpunctuated tails, mute, decoding/stream failure and stale audio.');
 }
 process.once('exit', () => {
   try { fs.rmSync(home, {recursive:true, force:true}); } catch {}
