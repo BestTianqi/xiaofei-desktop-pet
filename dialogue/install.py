@@ -54,7 +54,7 @@ def install_workbench_chat(text):
     end = text.index('return run$1;\n\t};', start) + len('return run$1;\n\t};')
     text = text[:start] + 'const chatImages = workbenchChat.imageMemory();\n\tconst memory = workbenchChat.memoryStore(userRoot);' + text[end:]
     text = replace(text, 'const chatWithPet = async (petId, text, presentInWorkbench = false) => withMemoryLock(async () => {',
-                   'const chatWithPet = async (petId, text, presentInWorkbench = false, images = [], workbench = false, live, conversationId) => memory.run(petId, conversationId, async file => {')
+                   'const chatWithPet = async (petId, text, presentInWorkbench = false, images = [], workbench = false, live, conversationId, ticket) => memory.run(petId, conversationId, ticket, async (file, turnSignal) => {')
     old = 'const system = petSystemPrompt(found, ctx.standaloneAi?.chatPersona() === "taffy" ? taffyChatPersona : undefined);'
     text = replace(text, old, '''const preset = ctx.standaloneAi?.chatPersona() === "taffy" ? taffyChatPersona : petPersona(found.conf, found.pet);
         const oldDefault = "你是桌宠小菲。偶尔用简短、自然的一句话回应主人。";
@@ -65,11 +65,11 @@ def install_workbench_chat(text):
                    '''const list = workbenchChat.historyFor(sliceMemoryRounds(entry.messages, rounds), {
             id: petId, cache: conversationId ? undefined : chatImages, workbench, system, current: text, images, limit: MAX_INPUT_CHARS
         });''')
-    text = replace(text, 'pool, configuredModel(found.conf, "chatModel"));', 'pool, configuredModel(found.conf, "chatModel"), images, workbench, live);')
-    text = replace(text, 'userText, pool = [], preferred)', 'userText, pool = [], preferred, images = [], workbench = false, live)')
+    text = replace(text, 'pool, configuredModel(found.conf, "chatModel"));', 'pool, configuredModel(found.conf, "chatModel"), images, workbench, live, turnSignal);')
+    text = replace(text, 'userText, pool = [], preferred)', 'userText, pool = [], preferred, images = [], workbench = false, live, turnSignal)')
     text = replace(text, 'system, history, userText, pool);\n\t\tif (result.ok) return result;',
-                   'system, history, userText, pool, images, workbench, live);\n\t\tif (result.ok || live) return result;')
-    text = replace(text, 'system, history, userText, pool) {', 'system, history, userText, pool, images, workbench, live) {')
+                   'system, history, userText, pool, images, workbench, live, turnSignal);\n\t\tif (result.ok || live || turnSignal.aborted) return result;')
+    text = replace(text, 'system, history, userText, pool) {', 'system, history, userText, pool, images, workbench, live, turnSignal) {')
     text = replace(text, 'const historyMessages = history.map((m) => m.role === "user" ? createUserMessage({\n\t\tcontent: [{\n\t\t\ttype: "text",\n\t\t\ttext: m.content\n\t\t}],',
                    'const historyMessages = history.map((m) => m.role === "user" ? createUserMessage({\n\t\tcontent: workbenchChat.content(m.content, m.images),')
     text = replace(text, 'content: [{\n\t\t\t\ttype: "text",\n\t\t\t\ttext: wantImage ? userText + imageInstruction(pool) : userText\n\t\t\t}],',
@@ -79,7 +79,7 @@ def install_workbench_chat(text):
     text = replace(text, 'chatPersona: () => ai.getSettings().chatPersona,',
                    'chatPersona: () => ai.getSettings().chatPersona,\n\t\t\tchatTimeout: () => ai.getSettings().timeoutMs,')
     text = replace(text, 'const deadline = AbortSignal.timeout(TIMEOUT_MS);\n\tconst supportsOff = await supportsReasoningOff(ctx, sel.provider, sel.model);\n\tconst wantImage',
-                   'const timeout = AbortSignal.timeout(workbench ? ctx.standaloneAi.chatTimeout() : TIMEOUT_MS);\n\tconst deadline = live ? AbortSignal.any([timeout, live.signal]) : timeout;\n\tconst supportsOff = await supportsReasoningOff(ctx, sel.provider, sel.model);\n\tconst wantImage')
+                   'const timeout = AbortSignal.timeout(workbench ? ctx.standaloneAi.chatTimeout() : TIMEOUT_MS);\n\tconst deadline = AbortSignal.any(live ? [timeout, turnSignal, live.signal] : [timeout, turnSignal]);\n\tconst supportsOff = await supportsReasoningOff(ctx, sel.provider, sel.model);\n\tconst wantImage')
     before, chat = text.split('const historyMessages = history.map', 1)
     chat = replace(chat, '.join("").trim();\n\tif (!text) return {', '.join("");\n\tif (!text.trim()) return {')
     chat = replace(chat, 'for await (const chunk of llm.stream(options)) assembler.push(chunk);', '''for await (const chunk of llm.stream(options)) {
@@ -87,7 +87,7 @@ def install_workbench_chat(text):
             if (live && chunk.type === "text" && chunk.text) await live.delta(chunk.text, deadline);
         }''')
     text = before + 'const historyMessages = history.map' + chat
-    text = replace(text, 'if (!generated.ok) return generated;', 'if (!generated.ok) return generated;\n\t\tlive?.signal.throwIfAborted();')
+    text = replace(text, 'if (!generated.ok) return generated;', 'turnSignal.throwIfAborted();\n\t\tif (!generated.ok) return generated;\n\t\tlive?.signal.throwIfAborted();')
     text = replace(text, 'const now = Date.now();\n\t\tentry.messages.push({',
                    'const now = Math.max(Date.now(), (Number(entry.messages.at(-1)?.ts) || 0) + 1);\n\t\tentry.messages.push({')
     text = replace(text, 'role: "user",\n\t\t\tcontent: text,\n\t\t\tts: now',
@@ -98,17 +98,18 @@ def install_workbench_chat(text):
 
     # Only HTTP requests approved by the standalone token/origin check can carry attachments.
     # The Electron helper's legacy scheme/pipe route calls handlePetRoute without this flag.
-    text = replace(text, 'const handlePetRoute = async (rawUrl, method, body, signal)', 'const handlePetRoute = async (rawUrl, method, body, signal, desktopChat = false, streamResponse)')
+    text = replace(text, 'const handlePetRoute = async (rawUrl, method, body, signal)', 'const handlePetRoute = async (rawUrl, method, body, signal, desktopChat = false, streamResponse, ticket)')
     text = replace(text, 'body, abort.signal);',
-                   'body, abort.signal, req.workbenchChat === true, req.workbenchChat && req.headers.accept === "application/x-ndjson" ? res : undefined);')
+                   'body, abort.signal, req.workbenchChat === true, req.workbenchChat && req.headers.accept === "application/x-ndjson" ? res : undefined, req.chatTicket);')
     text = replace(text, 'options.logger.debug("收到本机 HTTP 请求");', '''options.logger.debug("收到本机 HTTP 请求");
         const desktopChat = Boolean(security) && ["POST", "GET"].includes(req.method) && pathname === ROUTE_PREFIX + "/chat" &&
             new URL(req.url, "http://127.0.0.1").searchParams.get("surface") === "desktop";
-        req.workbenchChat = desktopChat;''')
+        req.workbenchChat = desktopChat;
+        if (security && req.method === "POST" && pathname === ROUTE_PREFIX + "/chat") req.chatTicket = workbenchChat.trackPost(res);''')
     text = replace(text, 'const limit = pathname === "/standalone-ai/settings" ? MAX_SETTINGS_BYTES : MAX_REQUEST_BYTES;',
                    'const limit = desktopChat && req.method === "POST" ? workbenchChat.maxRequestBytes : pathname === "/standalone-ai/settings" ? MAX_SETTINGS_BYTES : MAX_REQUEST_BYTES;')
     text = replace(text, 'if (bounded) route(bounded, res, pathname);',
-                   'if (bounded) { bounded.workbenchChat = desktopChat; route(bounded, res, pathname); }')
+                   'if (bounded) { bounded.workbenchChat = desktopChat; bounded.chatTicket = req.chatTicket; route(bounded, res, pathname); }')
     post = text.index('const text = typeof parsed.text === "string" ? parsed.text.trim() : "";', text.index('if (rest === "chat")'))
     result = text.index('const result = await chatWithPet(petId$1, text, parsed.presentInWorkbench === true);', post)
     text = text[:post] + '''let input;
@@ -116,7 +117,11 @@ def install_workbench_chat(text):
                     catch (error) { return {kind: "json", status: 200, obj: {ok: false, reason: "bad-request", message: error.message}}; }
                     ''' + text[result:]
     text = replace(text, 'const result = await chatWithPet(petId$1, text, parsed.presentInWorkbench === true);',
-                   '''const generate = live => chatWithPet(petId$1, input.text, parsed.presentInWorkbench === true, input.images, input.workbench, live, input.conversationId);
+                   '''if (input.deleteConversation) {
+                        await memory.remove(petId$1, input.conversationId, chatImages);
+                        return {kind:"json", status:200, obj:{ok:true, deleted:true}};
+                    }
+                    const generate = live => chatWithPet(petId$1, input.text, parsed.presentInWorkbench === true, input.images, input.workbench, live, input.conversationId, ticket);
                     if (input.workbench && streamResponse) return workbenchChat.streamReply(streamResponse, signal, generate);
                     const result = await generate();''')
     text = replace(text, 'const mem = await readMemory();', '''let conversationId;

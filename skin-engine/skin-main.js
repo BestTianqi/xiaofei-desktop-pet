@@ -25,12 +25,29 @@ function preferences() {
   }
   return settings = { skin: choices.includes(stored?.skin) ? stored.skin : 'detective',
     workbenchSize: stored?.workbenchSize,
+    holdFace: stored?.holdFace === true,
+    faces: Object.fromEntries(choices.filter(key => catalog[key].expressions.includes(stored?.faces?.[key]))
+      .map(key => [key, stored.faces[key]])),
     size: sizeChoices.includes(stored?.size) ? stored.size : 100,
     idleWhispers: stored?.idleWhispers !== false,
     whisperVoice: stored?.whisperVoice !== false };
 }
 
 function current() { return preferences().skin; }
+
+function facePreference(key, change) {
+  if (!choices.includes(key)) return null;
+  const prefs = preferences();
+  if (key === current() && change) {
+    const update = {};
+    if (typeof change.holding === 'boolean' && change.holding !== prefs.holdFace) update.holdFace = change.holding;
+    if (catalog[key].expressions.includes(change.expression) && change.expression !== prefs.faces[key])
+      update.faces = { ...prefs.faces, [key]: change.expression };
+    if (Object.keys(update).length) save(update);
+  }
+  const { holdFace: holding, faces } = preferences();
+  return { holding, expression: faces[key] || (holding ? '笑い' : null) };
+}
 
 function save(change) {
   const next = { ...preferences(), ...change };
@@ -88,6 +105,7 @@ function listen() {
     return new Uint8Array(await response.arrayBuffer());
   });
   ipcMain.on('skin:get', event => { event.returnValue = current(); });
+  ipcMain.on('skin:face-preference', (event, key, change) => { event.returnValue = facePreference(key, change); });
   ipcMain.handle('workbench:scenes', () => require('./voice/scenes.json'));
   ipcMain.on('skin:idle-whispers', (event, value) => {
     if (typeof value === 'boolean' && value !== preferences().idleWhispers) save({ idleWhispers: value });

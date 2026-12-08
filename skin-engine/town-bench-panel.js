@@ -221,18 +221,51 @@ for (const edge of ['n','s','e','w','nw','ne','sw','se']) {
 }
 let conversationPet;
 let conversationId = '', draftKey, historyLoad;
-let selectedFace;
 
 const windowsMenu = $('#chat-windows');
+const chatManager = $('#chat-manager'), manageList = $('#manage-list'), chatName = $('#chat-name'), manageStatus = $('#manage-status');
+function loadChatName() {
+  chatName.value = manageList.selectedOptions[0]?.textContent || '';
+  manageStatus.textContent = '';
+}
 window.workbench.onWindows((id, entries) => {
+  const selected = chatManager.open ? manageList.value : id;
+  const previousName = manageList.selectedOptions[0]?.textContent;
   windowsMenu.replaceChildren(...entries.map(entry => new Option(entry.label, entry.id)));
   windowsMenu.value = id;
-  if (id) {
-    const label = windowsMenu.selectedOptions[0]?.textContent || '聊天';
-    $('h1').textContent = label;
-    document.title = '小菲 · ' + label;
-  }
+  manageList.replaceChildren(...entries.map(entry => new Option(entry.label, entry.id)));
+  manageList.value = entries.some(entry => entry.id === selected) ? selected : id;
+  if (!chatManager.open || selected !== manageList.value || chatName.value === previousName) loadChatName();
+  const label = windowsMenu.selectedOptions[0]?.textContent || '主聊天';
+  const isDefault = !id && label === '主聊天';
+  $('h1').textContent = isDefault ? '小菲工作台' : label;
+  document.title = isDefault ? '小菲工作台' : '小菲 · ' + label;
 });
+$('#manage-chats').onclick = () => {
+  manageList.value = conversationId;
+  loadChatName(); chatManager.showModal();
+};
+$('#manage-close').onclick = () => chatManager.close();
+manageList.onchange = loadChatName;
+async function manageChat(action) {
+  const controls = chatManager.querySelectorAll('button, select, input');
+  if (manageList.disabled) return;
+  const label = chatName.value.trim();
+  if (action === 'rename' && !label) { manageStatus.textContent = '请输入聊天名称。'; chatName.focus(); return; }
+  for (const control of controls) control.disabled = true;
+  try {
+    const result = await window.workbench.manageChat(action, manageList.value, label);
+    if (result.error) manageStatus.textContent = result.error;
+    else if (result.ok) chatManager.close();
+  } catch { manageStatus.textContent = '操作失败，请重试。'; }
+  finally { for (const control of controls) control.disabled = false; }
+}
+$('#rename-chat').onclick = () => manageChat('rename');
+$('#delete-chat').onclick = () => manageChat('delete');
+chatName.onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); manageChat('rename'); }
+};
+chatManager.addEventListener('cancel', event => { if (manageList.disabled) event.preventDefault(); });
 function openChat(id) {
   window.workbench.openChat(id).catch(() => { status.textContent = '打开聊天窗口失败，请重试。'; });
 }
@@ -251,6 +284,26 @@ function saveDraft() {
 }
 input.addEventListener('input', saveDraft);
 window.addEventListener('pagehide', saveDraft);
+window.workbench.onEraseDraft(async (pet, id) => {
+  const key = 'workbench-draft:' + pet + ':' + id;
+  if (draftKey === key) {
+    answer++;
+    activeTurn = null;
+    stopSpeech(); dialogue('idle');
+    await Promise.all([historyLoad, savingImages]);
+    clearDraftImages();
+    input.value = ''; messages.replaceChildren(); status.textContent = '';
+    setChatBusy(false);
+  }
+  localStorage.removeItem(key);
+  const db = await openDraftDatabase();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('images', 'readwrite');
+    tx.objectStore('images').delete(key);
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error);
+  });
+});
 
 function dialogue(phase, text, duration) {
   window.workbench.dialogue(viewId, phase, text, duration);
@@ -302,7 +355,7 @@ function renderMenu() {
           cancelReply(); stop();
         }
         $('#choice').textContent = item.label.replace(/^✓\s*/, '');
-        window.workbench.select([...levels, index]);
+        window.workbench.select([...levels, index], item);
       }
     };
     return button;
@@ -318,34 +371,40 @@ $('#back').onclick = back;
 function renderFaces() {
   const group = tree.findIndex(item => item.children?.[0]?.action === 'native-face');
   const faces = tree[group]?.children || [];
+  const holdIndex = faces.findIndex(item => item.action === 'hold-face');
+  const hold = faces[holdIndex];
+  const checkbox = $('#face-hold');
+  checkbox.disabled = !hold;
+  checkbox.checked = !!hold?.holding;
+  checkbox.onchange = () => {
+    window.workbench.select([group, holdIndex], hold);
+  };
   const filter = $('#face-search').value.trim().toLowerCase();
   const list = $('#face-list');
   const buttons = [];
   for (const [index, item] of faces.entries()) {
-    if (index === 0 || !(item.label + ' ' + item.expression).toLowerCase().includes(filter)) continue;
+    if (item.action !== 'native-face' || !item.expression || !(item.label + ' ' + item.expression).toLowerCase().includes(filter)) continue;
     const button = document.createElement('button'), thumb = document.createElement('span');
     button.className = 'face-choice';
     button.title = item.label + ' · ' + item.expression;
-    button.setAttribute('aria-pressed', String(selectedFace === item.skin + '/' + item.expression));
+    button.setAttribute('aria-pressed', String(!!item.selected));
     thumb.className = 'face-thumb';
     thumb.style.backgroundImage = 'url("./fei-motion/' + item.skin + '/face-thumbs.webp")';
     const tile = index - 1;
     thumb.style.backgroundPosition = -40 * (tile % 8) + 'px ' + -40 * Math.floor(tile / 8) + 'px';
     button.append(thumb, item.label);
     button.onclick = () => {
-      selectedFace = item.skin + '/' + item.expression;
       for (const sibling of list.children) sibling.setAttribute('aria-pressed', String(button === sibling));
       window.workbench.select([group, index], item);
     };
     buttons.push(button);
   }
   list.replaceChildren(...buttons);
-  $('#face-count').textContent = filter ? buttons.length + ' 个匹配' : Math.max(0, faces.length - 1) + ' 种';
+  $('#face-count').textContent = filter ? buttons.length + ' 个匹配' : buttons.length + ' 种';
   $('#face-status').hidden = !!buttons.length;
   $('#face-status').textContent = filter ? '没有匹配的表情' : '正在读取服装表情…';
   $('#face-random').disabled = !faces.length;
   $('#face-random').onclick = () => {
-    selectedFace = null;
     for (const button of list.children) button.setAttribute('aria-pressed','false');
     window.workbench.select([group, 0], faces[0]);
   };
@@ -616,6 +675,7 @@ window.workbench.onView((view, initialTab, id, petId, chatId = '') => {
   if (view !== 'panel' && view !== 'hidden') return;
   if (view === 'panel' && id === viewId) { tab(initialTab); return; }
   viewId = id;
+  if (chatManager.open) chatManager.close();
   discardPendingRows();
   const current = ++session;
   answer++;

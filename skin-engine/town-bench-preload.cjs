@@ -3,6 +3,15 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('workbench', {
   close: () => ipcRenderer.send('workbench:close'),
   openChat: id => ipcRenderer.invoke('workbench:open-chat', id),
+  manageChat: (action, id, label) => ipcRenderer.invoke('workbench:manage-chat', action, id, label),
+  onEraseDraft(callback) {
+    ipcRenderer.on('workbench:erase-draft', async (event, {pet, id}) => {
+      const [reply] = event.ports;
+      try { await callback(pet, id); reply.postMessage(true); }
+      catch { reply.postMessage(false); }
+      finally { reply.close(); }
+    });
+  },
   history: () => ipcRenderer.invoke('workbench:history'),
   acquirePlayer: turn => ipcRenderer.invoke('workbench:acquire-player', turn),
   releasePlayer: turn => ipcRenderer.send('workbench:release-player', turn),

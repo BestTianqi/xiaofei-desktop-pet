@@ -48,7 +48,7 @@ const clipFaces = {
   'made-it': ['G17_CiYa', '笑い'], cheer: ['G17_CiYa', '笑い'],
   stare: ['真面目'], mama: ['怒り'], mood: ['困る'], look: ['びっくり'],
 };
-const faceFrames = [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0];
+const faceFrames = [0, 1, ...Array(15).fill(2), 1, 0];
 const faceLabels = {
   'まばたき':'眨眼', '笑い':'笑眼', 'ウィンク':'左眼眨眼', 'ウィンク右':'右眼眨眼',
   'ウィンク２':'左眼眨眼 Ⅱ', 'ｳｨﾝｸ２右':'右眼眨眼 Ⅱ', 'びっくり':'吃惊', '星目':'星星眼',
@@ -99,7 +99,7 @@ class DesktopWardrobe {
     sprite.hit.append(this.canvas, this.input);
     this.updateTileSize();
     this.nextIdleAt = performance.now() + this.idleDelay();
-    this.nextFaceAt = performance.now() + 6500 + Math.random() * 6000;
+    this.nextFaceAt = performance.now() + this.faceDelay();
     this.autoWhisper = window.petSkin.idleWhispers();
     this.whisperVoice = window.petSkin.whisperVoice();
     this.sceneClips = new Map(window.petSkin.scenes.flatMap(scene => scene.lines.map(line => [line.text, line.id])));
@@ -122,11 +122,8 @@ class DesktopWardrobe {
     });
     this.unsubscribeWorkbench = window.petSkin.onWorkbenchMenu(leaf => {
       if (leaf?.action === 'clip-expression') { this.reactToClip(leaf.clip); return; }
-      if (leaf?.action === 'native-face') {
-        if (leaf.skin === this.key) {
-          const names = leaf.expression ? [leaf.expression] : this.catalog[this.key].expressions;
-          this.requestedFace = this.showFace(names) ? null : names;
-        }
+      if (leaf?.action === 'native-face' || leaf?.action === 'hold-face') {
+        if (leaf.skin === this.key) this.selectFace(leaf);
         return;
       }
       if (leaf) sprite.onMenuAction(leaf);
@@ -180,6 +177,8 @@ class DesktopWardrobe {
 
   idleDelay() { return 18000 + Math.random() * 22000; }
 
+  faceDelay() { return 4200 + Math.random() * 2600; }
+
   scheduleWhisper() {
     this.nextWhisperAt = performance.now() + 45000 + Math.random() * 45000;
   }
@@ -230,8 +229,24 @@ class DesktopWardrobe {
     this.lastFace = name;
     this.setMotion('face-' + names.indexOf(name), faceFrames.length);
     this.endedWhileDirect = ended;
-    this.nextFaceAt = performance.now() + 8500 + Math.random() * 9000;
+    this.nextFaceAt = performance.now() + this.faceDelay();
     return true;
+  }
+
+  selectFace(leaf) {
+    const names = this.catalog[this.key].expressions;
+    const toggle = leaf.action === 'hold-face';
+    const expression = toggle ? this.faceSetting.expression : leaf.expression || S.pick(names, this.faceSetting.expression);
+    this.faceSetting = window.petSkin.facePreference(this.key, toggle
+      ? { holding: !leaf.holding } : { expression });
+    this.requestedFace = null;
+    if (this.faceSetting.holding || toggle) {
+      if (this.manual?.motion.startsWith('face-')) this.releaseDirect(true);
+      else this.refresh();
+    } else if (!this.showFace([expression])) {
+      this.requestedFace = [expression];
+    }
+    this.publishWorkbenchMenu();
   }
 
   reactToClip(clip) {
@@ -286,6 +301,7 @@ class DesktopWardrobe {
     if (this.autoWhisper && performance.now() >= this.nextWhisperAt && !document.hidden &&
         !s.whisperOn && !s.bubbleOn && !s.workOn) this.sayLocalWhisper();
     if (this.manual) { this.endedWhileDirect = ended; return true; }
+    if (this.faceSetting.holding) return false;
     if (performance.now() < this.nextIdleAt) {
       if (performance.now() < this.nextFaceAt) return false;
       if (!this.remainingIdleFaces.length) {
@@ -325,11 +341,13 @@ class DesktopWardrobe {
       action: 'desktop-size', percent,
     })) };
     const expressions = this.catalog[this.key].expressions;
-    const faceItem = (label, expression) => ({label, expression, skin: this.key, action: 'native-face'});
+    const faceItem = (label, expression) => ({label, expression, skin: this.key, action: 'native-face',
+      selected: !!expression && expression === this.faceSetting.expression});
     return [sizeMenu, {
       label: '原配布表情', children: [
         faceItem('随机表情', null),
         ...expressions.map(name => faceItem(faceLabels[name] || name.replace(/^Group(\d+)$/, '组合 $1'), name)),
+        { label: '持续使用所选表情', action: 'hold-face', skin: this.key, holding: this.faceSetting.holding },
       ],
     }, {
       label: '小菲动作',
@@ -351,6 +369,7 @@ class DesktopWardrobe {
     this.manual = null;
     this.endedWhileDirect = false;
     this.key = key;
+    this.faceSetting = window.petSkin.facePreference(key);
     this.requestedFace = null;
     this.remainingIdleFaces = [];
     if (this.sprite.wardrobe) this.publishWorkbenchMenu();
@@ -579,8 +598,18 @@ class DesktopWardrobe {
     return asset;
   }
 
+  currentMotion() {
+    if (this.manual) return this.manual.motion;
+    const motion = skinGesture(this.sprite, this.clip);
+    if (motion === 'idle' && !this.remote && !this.sprite.playback && this.faceSetting.holding) {
+      const index = this.catalog[this.key].expressions.indexOf(this.faceSetting.expression);
+      if (index >= 0) return 'face-' + index;
+    }
+    return motion;
+  }
+
   async refresh(restart = false) {
-    const motion = this.manual?.motion || skinGesture(this.sprite, this.clip);
+    const motion = this.currentMotion();
     const wanted = this.key + '/' + motion;
     if (!restart && this.wanted === wanted) return;
     this.stopDance();
@@ -610,7 +639,7 @@ class DesktopWardrobe {
       if (this.canvas.height !== height) this.canvas.height = height;
       if (asset.video) this.layoutDance();
       this.visible = true;
-      this.frame = 0;
+      this.frame = asset.isFace && !this.manual ? 2 : 0;
       this.sprite.sideAllow = this.sprite.size / 2 - this.tileSize * (asset.video ? .5 : this.catalog[asset.key].radius);
       this.sprite.space = null;
       this.sprite.stage.classList.add('fei-active');
@@ -696,14 +725,16 @@ class DesktopWardrobe {
     }
     if (!this.visible || this.paused || this.wanted !== this.asset.key + '/' + this.asset.motion) return;
     const count = asset.masks.length;
-    const interval = asset.isFace ? 125 : feiMotions[asset.motion][1] * 12 / count;
+    const heldFace = asset.isFace && !this.manual;
+    const interval = heldFace ? 500 : asset.isFace ? 125 : feiMotions[asset.motion][1] * 12 / count;
     const now = performance.now();
     // Anchor to the cycle clock so the cost of drawing a large tile doesn't slow down the motion.
     this.nextFrameDue = this.nextFrameDue && this.nextFrameDue + interval > now
       ? this.nextFrameDue + interval : now + interval;
     this.frameTimer = setTimeout(() => {
       if (this.requestedFace && this.showFace(this.requestedFace)) { this.requestedFace = null; return; }
-      if (!this.manual && this.asset.motion === 'idle' && this.tryIdleVariation()) return;
+      if (!this.manual && (asset.motion === 'idle' || heldFace) && this.tryIdleVariation()) return;
+      if (heldFace) { this.scheduleFrame(); return; }
       if (this.manual && (this.manual.framesLeft -= asset.isFace ? 1 : 12 / count) <= 0) {
         const follow = {pat: ['G17_CiYa', '笑い', '照れ', 'ウィンク'], land: ['びっくり', '困る'], eat: ['にこり', 'ぺろっ']}[asset.motion];
         if (follow && this.showFace(follow)) return;

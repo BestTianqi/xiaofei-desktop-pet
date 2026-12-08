@@ -21,6 +21,13 @@ function imageType(bytes) {
 function validateInput(parsed, workbenchRoute) {
   const workbench = workbenchRoute && parsed.presentInWorkbench === true;
   const conversationId = validateConversation(parsed.conversationId, workbench);
+  if (parsed.action !== undefined) {
+    if (!workbench || parsed.action !== 'delete-conversation' ||
+        Object.keys(parsed).some(key => !['action','presentInWorkbench','conversationId'].includes(key))) {
+      throw Error('请从桌面聊天窗口单独发送删除会话请求。');
+    }
+    return {deleteConversation: true, conversationId};
+  }
   const images = parsed.images === undefined ? [] : parsed.images;
   if (!Array.isArray(images) || images.length > maxImages) throw Error('一次最多发送 4 张图片。');
   if (images.length && !workbench) throw Error('请从桌面工作台发送图片。');
@@ -50,22 +57,65 @@ function validateConversation(id, desktop) {
   return id;
 }
 
+// A large POST can still be uploading when a later delete arrives. Mark such requests
+// at ingress and reject their turn once we know which conversation the body belongs to.
+const arriving = new Set();
+function trackPost(res) {
+  const cleared = new Set();
+  arriving.add(cleared);
+  res.once('close', () => arriving.delete(cleared));
+  return cleared;
+}
+
 function memoryStore(root) {
   const pending = new Map();
+  const turns = new Map();
+  const scope = (pet, conversation) => JSON.stringify([pet, conversation]);
   function file(pet, conversation) {
     if (!conversation) return path.join(root, 'memory.json');
     const petHash = createHash('sha256').update(pet).digest('hex');
     return path.join(root, 'conversations', conversation + '-' + petHash + '.json');
   }
+  async function enqueue(target, task) {
+    const previous = pending.get(target) || Promise.resolve();
+    const run = previous.catch(() => {}).then(() => task(target));
+    pending.set(target, run);
+    try { return await run; }
+    finally { if (pending.get(target) === run) pending.delete(target); }
+  }
   return {
     file,
-    async run(pet, conversation, task) {
-      const target = file(pet, conversation);
-      const previous = pending.get(target) || Promise.resolve();
-      const run = previous.catch(() => {}).then(() => task(target));
-      pending.set(target, run);
-      try { return await run; }
-      finally { if (pending.get(target) === run) pending.delete(target); }
+    async run(pet, conversation, ticket, task) {
+      const key = scope(pet, conversation);
+      if (ticket?.has(key)) throw Error('聊天已删除。');
+      const controllers = turns.get(key) || new Set();
+      const controller = new AbortController();
+      controllers.add(controller);
+      turns.set(key, controllers);
+      try {
+        return await enqueue(file(pet, conversation), target => {
+          controller.signal.throwIfAborted();
+          return task(target, controller.signal);
+        });
+      } finally {
+        controllers.delete(controller);
+        if (!controllers.size) turns.delete(key);
+      }
+    },
+    async remove(pet, conversation, images) {
+      const key = scope(pet, conversation);
+      for (const ticket of arriving) ticket.add(key);
+      for (const controller of turns.get(key) || []) controller.abort(Error('聊天已删除。'));
+      await enqueue(file(pet, conversation), async target => {
+        if (conversation) { await fs.rm(target, {force: true}); return; }
+        const memory = await this.read(target);
+        let changed = false;
+        for (const bucket of Object.values(memory)) {
+          if (bucket && Object.hasOwn(bucket, pet)) { delete bucket[pet]; changed = true; }
+        }
+        if (changed) await this.write(target, memory);
+        images.clear(pet);
+      });
     },
     async read(target) {
       let raw;
@@ -131,21 +181,25 @@ function imageMemory() {
   const entries = new Map();
   let bytes = 0, count = 0;
   const key = (id, ts) => JSON.stringify([id, ts]);
+  function remove(key, turn) {
+    entries.delete(key);
+    bytes -= turn.size;
+    count -= turn.images.length;
+  }
   return {
     remember(id, ts, images) {
       if (!images.length) return;
       const size = totalBytes(images);
-      entries.set(key(id, ts), { images, size });
+      entries.set(key(id, ts), { id, images, size });
       bytes += size;
       count += images.length;
       while (bytes > maxBytes || count > maxImages) {
         const [oldest, turn] = entries.entries().next().value;
-        entries.delete(oldest);
-        bytes -= turn.size;
-        count -= turn.images.length;
+        remove(oldest, turn);
       }
     },
     restore(id, message) { return entries.get(key(id, message.ts))?.images || []; },
+    clear(id) { for (const [key, turn] of entries) if (turn.id === id) remove(key, turn); },
   };
 }
 
@@ -222,4 +276,4 @@ async function streamReply(res, signal, generate) {
   return {kind: 'none'};
 }
 
-module.exports = { assistantPrompt, maxRequestBytes, validateInput, validateConversation, memoryStore, imageMemory, storedImages, saveImages, historyFor, content, providerMessage, anthropicMessage, textLength, streamReply };
+module.exports = { assistantPrompt, maxRequestBytes, validateInput, validateConversation, trackPost, memoryStore, imageMemory, storedImages, saveImages, historyFor, content, providerMessage, anthropicMessage, textLength, streamReply };

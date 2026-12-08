@@ -147,6 +147,7 @@ def install(helper, artdir):
   masks: (key, motion) => require('./skin-hit.js').encoded(key, motion),
   current: () => ipcRenderer.sendSync('skin:get'),
   idleWhispers: value => ipcRenderer.sendSync('skin:idle-whispers', value),
+  facePreference: (key, change) => ipcRenderer.sendSync('skin:face-preference', key, change),
   size: value => ipcRenderer.sendSync('skin:size', value),
   select: key => ipcRenderer.send('skin:select', key),
   benchStart: petId => ipcRenderer.send('town-bench:start', petId),

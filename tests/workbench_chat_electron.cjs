@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {app, BrowserWindow, ipcMain} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain} = require('electron');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaofei-workbench-'));
 process.env.DSH_HOME = home;
 fs.mkdirSync(path.join(home, 'dsh-pet'));
@@ -41,9 +41,14 @@ async function test() {
       const params = new URL(route, 'http://localhost').searchParams;
       assert.equal(params.get('surface'), 'desktop');
       assert.equal(params.get('pet'), 'main');
-      return Response.json({ok:true, messages:conversations.get(params.get('conversationId')) || [], rounds:8});
+      return Response.json({ok:true, messages:conversations.get(params.get('conversationId') ?? undefined) || [], rounds:8});
     }
     assert.equal(route, '/dsh-pet-7340/chat?surface=desktop&pet=main');
+    if (body.action === 'delete-conversation') {
+      assert(body.presentInWorkbench);
+      conversations.delete(body.conversationId);
+      return Response.json({ok:true, deleted:true});
+    }
     assert(timeout > 180000);
     requests.push(body);
     assert.equal(accept, 'application/x-ndjson');
@@ -403,6 +408,59 @@ async function testMultipleWindows(parent, requests, histories) {
   assert.deepEqual(await replies(restored), ['甲流的完整回答','甲流的第二次回答']);
   assert.deepEqual(await replies(b), ['乙流的完整回答']);
   assert.deepEqual(await replies(parent), [...parentHistory,'默认流的完整回答']);
+  const manage = async (win, id) => {
+    await evaluate(win, "document.querySelector('#manage-chats').click(); document.querySelector('#manage-list').value=" +
+      JSON.stringify(id) + "; document.querySelector('#manage-list').dispatchEvent(new Event('change'));");
+  };
+  await manage(parent, idA);
+  await evaluate(parent, "document.querySelector('#chat-name').value='草莓计划'; document.querySelector('#rename-chat').click()");
+  await until('Other window did not receive its new name', () => evaluate(restored, "document.querySelector('h1').textContent==='草莓计划'"));
+  assert.equal((await replies(restored)).length, 2);
+  const labelsOnDisk = () => JSON.parse(fs.readFileSync(path.join(home,'dsh-pet/chat-windows.json'),'utf8'));
+  assert.equal(labelsOnDisk().find(row=>row.id === idA).label,'草莓计划');
+  await setDraft(restored, '只删除 A 的草稿');
+  const asked = [];
+  let dialogChoice = 0;
+  const realConfirm = dialog.showMessageBox;
+  dialog.showMessageBox = async (_win, options) => { asked.push(options); return {response:dialogChoice}; };
+  try {
+    await manage(b,idA);
+    await evaluate(b, "document.querySelector('#delete-chat').click()");
+    await until('Cancel left controls disabled', async () => asked.length === 1 && await evaluate(b,"!document.querySelector('#delete-chat').disabled"));
+    assert.equal(asked[0].defaultId,0); assert.match(asked[0].message,/草莓计划/);
+    assert(histories.has(idA)); assert.equal(await draft(restored),'只删除 A 的草稿');
+    dialogChoice = 1;
+    await evaluate(b, "document.querySelector('#delete-chat').click()");
+    await until('Confirmed deletion did not remove the selected chat', () => !histories.has(idA) && restored.isDestroyed());
+    assert.equal(labelsOnDisk().some(row=>row.id === idA),false);
+    assert.equal(await evaluate(b,"localStorage.getItem(" + JSON.stringify('workbench-draft:main:'+idA) + ")"),null);
+    assert.deepEqual(await replies(b),['乙流的完整回答']);
+    assert.equal(await draft(b),'B 保留自己的草稿');
+    assert.deepEqual(await replies(parent),[...parentHistory,'默认流的完整回答']);
+    await until('Manager did not close after deleting A',()=>evaluate(b,"!document.querySelector('#chat-manager').open"));
+    await manage(b,'');
+    await evaluate(b,"document.querySelector('#delete-chat').click()");
+    await until('Main chat still contains previous turns',async()=>!histories.has(undefined) && !(await replies(parent)).length);
+    assert.equal(await draft(parent),''); assert.equal(asked.length,3);
+    assert(histories.has(idB)); assert.equal(labelsOnDisk().find(row=>row.id===idB).id,idB);
+    const closedChat = await newWindow();
+    const closedId = await evaluate(closedChat,"document.querySelector('#chat-windows').value");
+    await setDraft(closedChat,'已关闭窗口的草稿');
+    await evaluate(closedChat,"{ const dt=new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(" +
+      JSON.stringify(png) + "), c=>c.charCodeAt(0))],'draft.png',{type:'image/png'})); document.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,clipboardData:dt})); }");
+    await until('Image missing in closed-chat setup', () => attachments(closedChat));
+    await evaluate(closedChat,"document.querySelector('#close').click()");
+    await until('Temporary chat failed to close',()=>closedChat.isDestroyed());
+    const imageDraftCount = () => evaluate(parent,"openDraftDatabase().then(db => new Promise(resolve => { const r = db.transaction('images').objectStore('images').get(" +
+      JSON.stringify('workbench-draft:main:'+closedId) + "); r.onsuccess=()=>resolve(r.result?.length || 0); }))");
+    assert.equal(await imageDraftCount(),1);
+    await manage(parent,closedId);
+    await evaluate(parent,"document.querySelector('#delete-chat').click()");
+    await until('Deletion kept a closed conversation', () => !labelsOnDisk().some(item=>item.id===closedId));
+    assert.equal(await imageDraftCount(),0);
+    assert.equal(await evaluate(b,"localStorage.getItem(" + JSON.stringify('workbench-draft:main:'+closedId) + ")"),null);
+    assert.equal(await draft(b),'B 保留自己的草稿');
+  } finally { dialog.showMessageBox = realConfirm; }
 }
 process.once('exit', () => {
   try { fs.rmSync(home, {recursive:true, force:true}); } catch {}

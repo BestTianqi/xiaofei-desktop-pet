@@ -50,7 +50,7 @@ jobs:
           mv "$name" electron.zip
       - name: Package native app
         run: python3 macos/build_macos.py "$ARCH"
-      - name: Verify image questions in the packaged host and workbench
+      - name: Test packaged chat, workbench and native expressions
         run: |
           set -euo pipefail
           export XIAOFEI_RUNTIME="$PWD/小菲桌宠.app/Contents/Resources/app/runtime"
@@ -59,6 +59,10 @@ jobs:
           shell_dir=$(mktemp -d "$RUNNER_TEMP/xiaofei-electron.XXXXXX")
           ditto -x -k electron.zip "$shell_dir"
           "$shell_dir/Electron.app/Contents/MacOS/Electron" "$PWD/tests/workbench_chat_electron.cjs"
+          for file in skin-main.js skin-hit.js skin-renderer.js town-bench.js town-bench.html town-bench-panel.js town-bench-preload.cjs; do
+            python3 -c 'from pathlib import Path; import sys; a,b=map(Path,sys.argv[1:]); assert a.read_text()==b.read_text(), a' "skin-engine/$file" "$WORKBENCH_HELPER/$file"
+          done
+          "$shell_dir/Electron.app/Contents/MacOS/Electron" "$PWD/tests/native-faces-electron.cjs"
       - name: Verify update staging and next-launch handoff
         run: |
           node macos/update-smoke.cjs

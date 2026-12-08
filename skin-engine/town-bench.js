@@ -3,9 +3,27 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const {randomUUID} = require('node:crypto');
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, screen } = require('electron');
 
 const minPanel = {width: 320, height: 350};
+
+function eraseWorkbenchDraft(contents, pet, id) {
+  return new Promise((resolve, reject) => {
+    const {port1, port2} = new MessageChannelMain();
+    const finish = error => {
+      clearTimeout(timer);
+      contents.removeListener('destroyed', closed);
+      port1.close();
+      if (error) reject(error); else resolve();
+    };
+    const closed = () => finish(Error('聊天窗口已关闭。'));
+    const timer = setTimeout(() => finish(Error('清理聊天草稿超时，请重试。')), 20000);
+    contents.once('destroyed', closed);
+    port1.once('message', ({data}) => finish(data === true ? null : Error('清理聊天草稿失败，请重试。')));
+    port1.start();
+    contents.postMessage('workbench:erase-draft', {pet, id}, [port2]);
+  });
+}
 
 function benchBounds(point, area, panel, size) {
   const width = Math.min(panel ? Math.max(minPanel.width, Number.isSafeInteger(size?.width) ? size.width : 446) : 136, area.width);
@@ -28,6 +46,8 @@ function listen(hostRequest, getSize, saveSize) {
   catch (error) { if (error.code !== 'ENOENT') console.warn('读取聊天窗口列表失败', error.message); }
   if (!Array.isArray(entries)) entries = [];
   const children = new Map(), phases = new Map();
+  const confirming = new Set(), deleting = new Set();
+  const key = (pet, id) => JSON.stringify([pet, id]);
   let playing, waiters = [];
   function releasePlayer(sender, turn) {
     const matches = item => item?.sender === sender && (turn === undefined || item.turn === turn);
@@ -49,15 +69,68 @@ function listen(hostRequest, getSize, saveSize) {
     entries = next;
   }
   const manager = {
-    list(pet) { return [{id:'', label:'主聊天'}, ...entries.filter(item => item.pet === pet)]; },
+    list(pet) {
+      const matching = entries.filter(item => item.pet === pet);
+      return [matching.find(item => item.id === '') || {id:'', label:'主聊天'}, ...matching.filter(item => item.id)];
+    },
+    isDeleting(pet, id) { return deleting.has(key(pet, id)); },
+    rename(pet, id, name) {
+      const entry = this.list(pet).find(item => item.id === id);
+      if (!entry || this.isDeleting(pet, id)) throw Error('聊天已关闭或正在删除。');
+      const label = typeof name === 'string' ? name.trim() : '';
+      if (!label || label.length > 60 || /[\r\n]/u.test(label)) throw Error('请输入 1 至 60 个字符的聊天名称。');
+      const next = {...entry, pet, label, named:true};
+      persist(entries.includes(entry) ? entries.map(item => item === entry ? next : item) : [...entries, next]);
+      this.changed();
+    },
+    async remove(pet, id, caller) {
+      const entry = this.list(pet).find(item => item.id === id);
+      const token = key(pet, id);
+      if (!entry || deleting.has(token)) throw Error('聊天已关闭或正在删除。');
+      if (confirming.has(token)) throw Error('另一个窗口正在确认删除这段聊天。');
+      confirming.add(token);
+      let confirmation;
+      try {
+        confirmation = await dialog.showMessageBox(caller, {
+          type:'warning', title:'删除聊天', message:'删除「' + entry.label + '」？',
+          detail:'这会清除这段聊天的记录、记忆和草稿，无法撤销。' + (id ? '' : '主聊天将恢复为空白。'),
+          buttons:['取消', '删除聊天'], defaultId:0, cancelId:0, noLink:true,
+        });
+      } finally { confirming.delete(token); }
+      if (confirmation.response !== 1) return false;
+      if (this.isDeleting(pet, id) || !this.list(pet).some(item => item.id === id && item.label === entry.label))
+        throw Error('聊天列表已变更，请重新选择。');
+      deleting.add(token);
+      try {
+        const target = id ? children.get(id) : main;
+        const contents = target?.contentsFor(pet);
+        if (contents) target.abortChat();
+        const body = {action:'delete-conversation', presentInWorkbench:true};
+        if (id) body.conversationId = id;
+        const response = await hostRequest('/dsh-pet-7340/chat?surface=desktop&pet=' + encodeURIComponent(pet), body, 30000);
+        const result = await response.json();
+        if (!response.ok || !result.deleted) throw Error(result.message || '删除聊天记忆失败，请重试。');
+        const cleaner = contents && !contents.isDestroyed() ? contents : caller.webContents;
+        try { await eraseWorkbenchDraft(cleaner, pet, id); }
+        catch (error) {
+          if (!cleaner.isDestroyed() || caller.isDestroyed()) throw error;
+          await eraseWorkbenchDraft(caller.webContents, pet, id);
+        }
+        persist(entries.filter(item => item.pet !== pet || item.id !== id));
+        if (id && children.get(id) === target) target?.close();
+        this.changed();
+        return true;
+      } finally { deleting.delete(token); }
+    },
     changed() { for (const view of [main, ...children.values()]) view.refreshList(); },
     open(owner, pet, id, source) {
       if (id === null) {
         id = randomUUID();
-        const number = entries.filter(item => item.pet === pet).length + 1;
+        const number = entries.reduce((n, item) => item.pet === pet ? Math.max(n, item.number || 0) : n, 0) + 1;
         persist([...entries, {pet, id, label:'聊天 ' + number, number}]);
         this.changed();
       }
+      if (this.isDeleting(pet, id)) return;
       if (id === '') return main.open(owner, true, pet, 'chat');
       if (!entries.some(entry => entry.pet === pet && entry.id === id)) return;
       if (!children.has(id)) children.set(id, createBench(hostRequest, getSize, saveSize, this, id));
@@ -279,6 +352,14 @@ function createBench(hostRequest, getSize, saveSize, manager, conversationId) {
     ipc.handle('workbench:open-chat', (event, id) => {
       if (inPanel(event)) manager.open(owner, petId, id, window);
     });
+    ipc.handle('workbench:manage-chat', async (event, action, id, label) => {
+      if (!inPanel(event)) return {error:'请重新打开工作台。'};
+      try {
+        if (action === 'rename') { manager.rename(petId, id, label); return {ok:true}; }
+        if (action === 'delete') return {ok:await manager.remove(petId, id, window)};
+        return {error:'未知的聊天操作。'};
+      } catch (error) { return {error:error.message}; }
+    });
     const chatRoute = () => '/dsh-pet-7340/chat?surface=desktop&pet=' + encodeURIComponent(petId);
     ipc.handle('workbench:history', async event => {
       if (!inPanel(event)) return [];
@@ -332,6 +413,7 @@ function createBench(hostRequest, getSize, saveSize, manager, conversationId) {
         items = leaf.children;
       }
       if (leaf?.action === 'native-face' && (leaf.skin !== expected?.skin || leaf.expression !== expected?.expression)) return;
+      if (leaf?.action === 'hold-face' && (leaf.skin !== expected?.skin || leaf.holding !== expected?.holding)) return;
       if (leaf && !leaf.children) owner.send('workbench:command', leaf);
     });
     ipc.on('workbench:settings', (event, section) => {
@@ -354,6 +436,7 @@ function createBench(hostRequest, getSize, saveSize, manager, conversationId) {
     });
     ipc.handle('workbench:chat', async (event, text, images = [], requestId) => {
       if (!inPanel(event)) throw Error('请重新打开工作台。');
+      if (manager.isDeleting(petId, conversationId)) return {error:'正在删除这段聊天。'};
       if (typeof text !== 'string' || text.length > 16000) throw Error('每条消息最多 16000 字。');
       if (!Array.isArray(images) || images.length > 4) throw Error('每条消息最多 4 张图片。');
       let total = 0;
@@ -405,7 +488,9 @@ function createBench(hostRequest, getSize, saveSize, manager, conversationId) {
       }
     });
   }
-  return {open, drop, cancel, refreshList, updateTree, voiceChanged};
+  return {open, drop, cancel, close, refreshList, updateTree, voiceChanged,
+    contentsFor: pet => pet === petId && ready && window && !window.isDestroyed() ? window.webContents : null,
+    abortChat: () => activeChat?.abort()};
 }
 
 module.exports = { listen };

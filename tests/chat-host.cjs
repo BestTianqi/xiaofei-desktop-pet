@@ -225,3 +225,76 @@ test('parallel windows preserve isolated conversation histories and attachments 
   assert.deepEqual(restarted.calls[0].messages.slice(1).map(m => textOf(m.content)), ['B1','回复 B1','B2']);
   assert.deepEqual(restarted.calls[0].messages[1].content.filter(x => x.type === 'image_url').map(x => x.image_url.url), Array(4).fill(bImage));
 });
+
+test('deleting a desktop conversation cancels its active and queued turns and preserves its neighbours', {timeout: 15000}, async t => {
+  const app = await startHost(t, (body, res) => {
+    const prompt = body.messages.at(-1).content;
+    res.writeHead(200, {'content-type':'text/event-stream'});
+    res.write('data: ' + JSON.stringify({choices:[{index:0,delta:{content:'正文'}}]}) + '\n\n');
+    if (prompt !== 'hold') res.end('data: [DONE]\n\n');
+  });
+  fs.writeFileSync(path.join(app.data, 'main-config.jsonc'), JSON.stringify({pets:[
+    {id:'main', name:'main', display:'both'}, {id:'other', name:'other', display:'both'},
+  ]}));
+  const a = randomUUID(), b = randomUUID();
+  const other = app.route.replace('pet=main','pet=other');
+  const send = async (route, body) => (await app.post(route, {presentInWorkbench:true, ...body})).json();
+  const erase = (route, id, extra) => send(route, {action:'delete-conversation', conversationId:id, ...extra});
+  const history = async (route, id) => (await (await fetch(app.base + route + (id ? '&conversationId=' + id : ''), {headers:app.headers})).json()).messages;
+  const deletion = {ok:true, deleted:true};
+  assert.deepEqual(await erase(app.route, a), deletion);
+  assert.equal((await erase(app.route.replace('desktop','web'), a)).reason, 'bad-request');
+  assert.equal((await erase(app.route, a, {presentInWorkbench:false})).reason, 'bad-request');
+  assert.equal((await erase(app.route, '../unexpected')).reason, 'bad-request');
+  assert.equal((await erase(app.route, a, {text:'mixed'})).reason, 'bad-request');
+  assert.equal((await erase(app.route, a, {images:[]})).reason, 'bad-request');
+  assert.equal((await app.post(app.route, {action:'delete-conversation',presentInWorkbench:true}, {})).status, 403);
+  assert.equal((await send(app.route, {text:'default',images:[app.userImage]})).ok, true);
+  assert.equal((await send(other, {text:'other-default',images:[app.userImage]})).ok, true);
+  assert.equal((await send(app.route, {text:'named A',conversationId:a,images:[app.userImage]})).ok, true);
+  assert.equal((await send(app.route, {text:'named B',conversationId:b,images:[app.userImage]})).ok, true);
+  const original = await history(app.route);
+  const otherOriginal = await history(other);
+  const bOriginal = await history(app.route,b);
+  async function streaming(text) {
+    const res = await app.post(app.route,{text,conversationId:a,presentInWorkbench:true},{...app.headers,Accept:'application/x-ndjson'});
+    return createInterface({input:Readable.fromWeb(res.body)})[Symbol.asyncIterator]();
+  }
+  const active = await streaming('hold');
+  assert.equal(JSON.parse((await active.next()).value).type,'delta');
+  const queued = await streaming('queued');
+  // This POST was accepted before deletion but its conversation ID is still in transit.
+  const slow = http.request(app.base + app.route, {method:'POST', headers:{...app.headers,Expect:'100-continue'}});
+  const resumed = new Promise((resolve,reject) => {
+    slow.once('response', async res => {
+      const chunks = [];
+      for await (const chunk of res) chunks.push(chunk);
+      resolve(JSON.parse(Buffer.concat(chunks)));
+    });
+    slow.once('error',reject);
+  });
+  await new Promise(resolve => { slow.once('continue', resolve); slow.flushHeaders(); });
+  assert.deepEqual(await erase(app.route,a), deletion);
+  slow.end(JSON.stringify({text:'old upload', presentInWorkbench:true, conversationId:a}));
+  assert.equal((await resumed).ok,false);
+  for (const lines of [active, queued]) assert.equal(JSON.parse((await lines.next()).value).type,'error');
+  assert.deepEqual(await history(app.route,a), []);
+  assert.deepEqual(await history(app.route,b), bOriginal);
+  assert.deepEqual(await history(app.route), original);
+  assert.equal(app.calls.length, 5);
+  assert.deepEqual(await erase(app.route), deletion);
+  assert.deepEqual(await history(app.route), []);
+  assert.deepEqual(await history(other), otherOriginal);
+  assert.deepEqual(await history(app.route,b), bOriginal);
+  // A stale reference to the old timestamp cannot bring a cleared in-memory default image back.
+  const target = path.join(app.data, 'memory.json');
+  const legacy = JSON.parse(fs.readFileSync(target));
+  const probe = {...original[0]};
+  delete probe.images;
+  legacy.main.main = {messages:[probe]};
+  fs.writeFileSync(target,JSON.stringify(legacy));
+  assert.equal((await history(app.route))[0].images,undefined);
+  assert.deepEqual(await erase(app.route), deletion);
+  assert.equal((await send(app.route,{text:'fresh',conversationId:a})).ok,true);
+  assert.deepEqual((await history(app.route,a)).map(m => m.content),['fresh','正文']);
+});
