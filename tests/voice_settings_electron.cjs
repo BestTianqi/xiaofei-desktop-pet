@@ -95,8 +95,13 @@ async function test() {
     const saved = JSON.parse(fs.readFileSync(path.join(data, 'dialogue-voice.json')));
     assert.equal(saved.preset, 'service');
     assert.equal(saved.mode, 'external');
+    await bench.webContents.executeJavaScript("volume.value = 36; volume.dispatchEvent(new Event('input'))");
     await evaluate("document.getElementById('voice-preview').click()");
     await until('Preview did not produce playable audio', () => evaluate("document.getElementById('voice-player').duration > 0"));
+    assert.equal(await evaluate("document.getElementById('voice-player').volume"), 0.36);
+    await bench.webContents.executeJavaScript("mute.click()");
+    await until('Preview ignored global mute', () => evaluate("document.getElementById('voice-player').volume === 0"));
+    await bench.webContents.executeJavaScript("mute.click()");
     assert.equal(calls, 1);
     win.close();
     await open();

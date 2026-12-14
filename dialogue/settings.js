@@ -1,5 +1,6 @@
 const voiceFields = ['preset', 'mode', 'root', 'url', 'gpt', 'sovits', 'reference', 'prompt'];
 const voice = key => get('voice-' + key);
+window.voicePicker?.onVolume(level => { voice('player').volume = level / 100; });
 let savedVoice, installing = false, savingVoice = false, previewingVoice = false;
 function refreshVoiceActions() {
   voice('preview').disabled = !savedVoice || installing || previewingVoice;
@@ -82,6 +83,7 @@ async function playVoiceSample(response) {
   player.pause();
   if (player.src) URL.revokeObjectURL(player.src);
   player.src = URL.createObjectURL(data);
+  if (window.voicePicker) player.volume = window.voicePicker.volume() / 100;
   player.hidden = false;
   await player.play().catch(() => {});
 }

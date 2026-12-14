@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const catalog = require('./skin-catalog.json');
 const skinHit = require('./skin-hit.js');
 const maskCache = new Map();
@@ -25,6 +25,8 @@ function preferences() {
   }
   return settings = { skin: choices.includes(stored?.skin) ? stored.skin : 'detective',
     workbenchSize: stored?.workbenchSize,
+    volume: Number.isInteger(stored?.volume) && stored.volume > 0 && stored.volume <= 100 ? stored.volume : 100,
+    muted: stored?.muted === true,
     holdFace: stored?.holdFace === true,
     faces: Object.fromEntries(choices.filter(key => catalog[key].expressions.includes(stored?.faces?.[key]))
       .map(key => [key, stored.faces[key]])),
@@ -94,7 +96,38 @@ function hostRequest(route, body, timeout, signal, accept) {
   });
 }
 
+// Keep the last nonzero level so both the mute button and sliding to zero are reversible.
+function outputLevel() {
+  const { muted, volume } = preferences();
+  return muted ? 0 : volume;
+}
+
 function listen() {
+  let pendingVolume;
+  function flushVolume() {
+    if (!pendingVolume) return;
+    clearTimeout(pendingVolume);
+    pendingVolume = null;
+    save({});
+  }
+  app.on('before-quit', flushVolume);
+  ipcMain.on('skin:get-volume', event => { event.returnValue = outputLevel(); });
+  ipcMain.on('skin:set-volume', (event, value) => {
+    const prefs = preferences();
+    const toggle = value === 'toggle';
+    if (toggle) value = prefs.muted ? prefs.volume : 0;
+    if (!Number.isInteger(value) || value < 0 || value > 100 || value === outputLevel()) return;
+    prefs.muted = value === 0;
+    if (value) prefs.volume = value;
+    for (const win of BrowserWindow.getAllWindows()) {
+      // The slider already applied numeric input. Echoing it can rewind a fast drag.
+      if (win.isDestroyed() || (!toggle && win.webContents === event.sender)) continue;
+      win.webContents.send('skin:volume-changed', value);
+    }
+    // Live audio feedback, one settings write at the end of a drag.
+    clearTimeout(pendingVolume);
+    pendingVolume = setTimeout(flushVolume, 180);
+  });
   require('./town-bench.js').listen(hostRequest, () => preferences().workbenchSize,
     size => save({workbenchSize: size}));
   ipcMain.handle('skin:speak-reply', async (_event, text) => {

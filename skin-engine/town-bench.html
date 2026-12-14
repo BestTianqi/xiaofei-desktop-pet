@@ -24,87 +24,138 @@
   .mallet { width: 5px; height: 21px; top: 0; left: 36px; transform: rotate(36deg); background: #985d45; border-radius: 2px; }
   .mallet::before { content: ''; position: absolute; width: 17px; height: 8px; top: -1px; left: -6px; border-radius: 2px; background: #477076; }
   [hidden] { display: none !important; }
-  .panel main { height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid #a89c8e; border-radius: 16px; background: #fbf5ebf2; }
-  header, nav, .section, form { display: flex; align-items: center; gap: 8px; }
-  header, .section { justify-content: space-between; }
-  h1, h2 { margin: 0; } h1 { font: 700 21px/1.25 "Microsoft YaHei UI",sans-serif; } h2 { font-size: 15px; }
-  button { min-height: 40px; padding: 5px 12px; border: 1px solid #c7bcac; border-radius: 9px; background: #fffaf1; }
-  button:hover { background: #ece4d7; } button:disabled { opacity: .55; cursor: default; }
-  #close { width: 40px; font-size: 21px; } nav { gap: 3px; background: #e8e1d6; border-radius: 11px; padding: 3px; }
-  nav button { flex: 1; border: 0; min-height: 38px; background: transparent; }
-  nav button[aria-pressed="true"], #send { background: #325c53; color: white; font-weight: 650; }
-  .page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-  .scroll { overflow: auto; scrollbar-width: thin; }
-  #messages { flex: 1; margin: 0; padding: 2px; }
-  #messages p { white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 10px; background: #fffaf2; padding: 8px 11px; margin: 0 20px 8px 0; }
-  #messages p.mine { margin: 0 0 8px 20px; background: #e2eee6; }
-  #chat-status, output, #choice { min-height: 17px; margin: 0; color: #53594e; }
-  textarea { resize: none; min-width: 0; flex: 1; height: 54px; font: inherit; padding: 8px; border: 1px solid #a69f90; border-radius: 9px; background: #fffcf7; }
-  form button { align-self: stretch; } #settings { align-self: flex-start; }
-  .lines, #items { display: grid; gap: 6px; align-content: start; }
-  #items { flex: 1; } #items button, .lines button { text-align: left; min-height: 43px; }
-  #items button.branch::after { content: '›'; float: right; color: #497262; font-size: 18px; }
-  #items button[aria-pressed="true"], .lines button[aria-pressed="true"] { background: #dcece2; color: #234f46; }
-  #menu-top { justify-content: flex-start; } label { display: flex; align-items: center; min-height: 40px; } input { accent-color: #38645c; }
-  .panel main { background: #fffaf4; border-color: #bcafa3; gap: 10px; padding: 16px; }
-  header { -webkit-app-region: drag; }
-  header button { -webkit-app-region: no-drag; }
-  h1 { color: #344f4d; font-size: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  #close { flex-shrink: 0; }
-  #close { border: 0; background: #f0e8de; line-height: 1; }
-  nav { background: #eee8df; } nav button[aria-pressed=true] { background: #315952; }
-  .section h2 { color: #374c47; }
-  .chat-settings { margin-left: auto; display: flex; gap: 5px; }
-  .chat-settings button { min-height: 32px; font-size: 12px; padding: 4px 8px; }
-  .chat-windows { display: flex; gap: 6px; align-items: center; }
-  .chat-windows select { flex: 1; min-width: 0; height: 32px; padding: 0 7px; border: 1px solid #bcafa3; border-radius: 7px; color: #344f4d; background: #fffaf4; font: inherit; }
-  .chat-windows button { min-height: 32px; padding: 3px 10px; }
-  #chat-manager { width: min(340px, calc(100% - 32px)); padding: 16px; border: 1px solid #bcafa3; border-radius: 12px; color: #344f4d; background: #fffaf4; }
-  #chat-manager::backdrop { background: #302b254d; }
-  #chat-manager h2 { margin: 0 0 8px; }
-  #chat-manager label { display: block; min-height: 0; margin: 9px 0 4px; }
-  #chat-manager select, #chat-manager input { width: 100%; min-height: 34px; border: 1px solid #bcafa3; border-radius: 6px; padding: 4px 7px; font: inherit; }
-  .manage-actions { display: flex; gap: 6px; margin-top: 13px; justify-content: flex-end; }
-  .manage-actions button { min-height: 34px; padding: 4px 8px; }
-  #delete-chat { color: #902f2f; margin-right: auto; }
-  #manage-status { color: #902f2f; } #manage-status:empty { display: none; }
-  #messages { padding: 10px 6px; border-block: 1px solid #e6ded3; }
-  #messages:empty::before { content: '想跟小菲聊点什么喵？'; display: block; padding: 24px 8px; color: #716963; }
-  #messages p { width: fit-content; max-width: 88%; background: #f3e9df; line-height: 1.65; }
-  #messages p.mine { margin-left: auto; background: #dfede7; }
-  #messages p, textarea { tab-size: 4; }
-  #chat.drag-files { outline: 2px dashed #327466; outline-offset: 3px; }
-  #attachments, .message-images { display: flex; flex-wrap: wrap; gap: 6px; }
-  #attachments:empty { display: none; }
-  .chat-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-  .chat-tools label { min-height: 24px; cursor: pointer; }
-  #voice-feedback { color: #924627; }
-  .attachment { position: relative; padding: 0; min-height: 0; overflow: hidden; }
-  .attachment img { display: block; width: 48px; height: 42px; object-fit: cover; }
-  .attachment span { position: absolute; top: 0; right: 0; background: #344f4d; color: white; border-radius: 0 0 0 5px; padding: 0 4px; }
-  .message-images img { max-width: 100%; width: 108px; height: 82px; object-fit: contain; }
-  .message-images:not(:first-child) { margin-top: 6px; }
-  .pet-reply { display: flex; align-items: flex-start; gap: 7px; margin: 0 12px 8px 0; }
-  .pet-reply img { flex: none; width: 34px; height: 34px; object-fit: cover; object-position: center top; border-radius: 50%; background: #f4e5dc; }
-  #messages .pet-reply p { min-width: 0; max-width: none; margin: 0; }
-  #chat-status:empty, #choice:empty { display: none; }
-  form { align-items: stretch; } textarea { padding: 10px; } textarea:focus-visible, #face-search:focus-visible { outline: 2px solid #327466; }
-  #items { grid-template-columns: repeat(auto-fit,minmax(min(168px,100%),1fr)); }
-  #items button { overflow-wrap: anywhere; }
-  #face-search, #clip-search { width: 100%; padding: 8px 10px; min-height: 36px; background: #fff; border: 1px solid #bdb1a4; border-radius: 8px; cursor: text; }
-  .lines { flex: 1; }
-  .lines h3 { margin: 9px 0 0; font-size: 13px; color: #53635a; }
-  .lines button { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .lines time, #clip-count { font-size: 12px; color: #69615c; }
-  #clips label { margin-left: auto; }
-  #clips output:empty { display: none; }
-  #face-count { font-size: 12px; color: #69615c; }
-  #face-random { margin-left: auto; }
-  #face-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(110px,1fr)); gap: 6px; align-content: start; flex: 1; }
-  .face-choice { display: flex; align-items: center; text-align: left; gap: 5px; padding: 3px 6px; overflow-wrap: anywhere; }
-  .face-choice[aria-pressed=true] { border-color: #488475; background: #e3eee7; }
-  .face-thumb { flex: 0 0 40px; height: 40px; border-radius: 5px; background-color: #f4e8de; background-size: 320px auto; }
-  @media(max-height: 410px) { .panel main { padding: 8px; gap: 5px; } }
+  .panel {
+    --outfit:url("./fei-art/detective.png");
+    --ink:#392936; --sub:#796572; --edge:#eadde3; --rose:#b32d5b; --blush:#ffe6ee;
+    font:14px/1.45 "Microsoft YaHei UI","PingFang SC",sans-serif; color:var(--ink);
+  }
+  .panel main {
+    height:100%; display:flex; flex-direction:column; gap:12px; padding:13px 15px 15px;
+    border:1px solid #d4bac6; border-radius:17px; background:linear-gradient(#fff1f5, #fffafb 134px);
+  }
+  header, nav, .section, form, .chat-tools, .chat-windows, .chat-settings, .mixer, .manage-actions {
+    display:flex; align-items:center; gap:7px;
+  }
+  .panel button, select, input:not([type=checkbox],[type=range]) {
+    background:white; border:1px solid var(--edge); border-radius:9px; color:inherit;
+    padding:5px 10px; min-height:34px; font:inherit; cursor:pointer;
+  }
+  .panel button { display:inline-flex; align-items:center; justify-content:center; gap:5px; }
+  .panel button:hover:not(:disabled) { background:#ffeff4; color:var(--rose); border-color:#e6b3c4; }
+  .panel button:active:not(:disabled) { background:#ffdae6; }
+  button:disabled, input:disabled { opacity:.52; cursor:default; }
+  .panel :focus-visible { outline:2px solid #c04370; outline-offset:1px; }
+  svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.85; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  header { -webkit-app-region:drag; gap:9px; }
+  header::before {
+    content:""; width:37px; height:37px; flex:none; border-radius:50%; box-shadow:0 0 0 2px white;
+    background:#ffe2c4 var(--outfit) center 23% / 180% auto no-repeat;
+  }
+  h1,h2,h3,p { margin:0; }
+  h1 { font-size:18px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  h2 { font-size:16px; }
+  .mixer, #close { -webkit-app-region:no-drag; }
+  .mixer { margin-left:auto; flex:none; padding-right:8px; gap:4px; background:#ffffffc7; border-radius:20px; }
+  #mute, #close, #attach { padding:0; min-height:32px; width:32px; background:transparent; border:0; color:var(--sub); }
+  #mute { color:var(--rose); border-radius:50%; }
+  #mute[aria-pressed=true] .waves, #mute[aria-pressed=false] .cross { display:none; }
+  #mute[aria-pressed=true] { color:var(--sub); }
+  #volume { width:clamp(62px,20vw,144px); height:30px; margin:0; appearance:none; background:transparent; border-radius:6px; }
+  #volume::-webkit-slider-runnable-track {
+    height:5px; border-radius:6px; background:linear-gradient(to right,#d54577 var(--fill),#eadce2 var(--fill));
+  }
+  #volume::-webkit-slider-thumb {
+    appearance:none; margin-top:-4.5px; width:14px; height:14px; border-radius:50%;
+    background:#c83668; border:2px solid white; box-shadow:0 1px 4px #942b5280;
+  }
+  #volume-value { font:600 12px/1.5 Arial,sans-serif; font-variant-numeric:tabular-nums; text-align:right; width:35px; }
+  nav { gap:3px; padding:4px; border-radius:13px; background:#f5e8ed; }
+  nav button[data-tab] { flex:1; border:0; min-height:36px; padding:5px 0; background:transparent; color:#705866; white-space:nowrap; }
+  nav button[aria-pressed=true] { background:white; color:var(--rose); font-weight:700; box-shadow:0 2px 5px #81294317; }
+  .page { flex:1; min-height:0; display:flex; flex-direction:column; gap:9px; }
+  .scroll { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#dbc6d0 transparent; padding:3px; }
+  .chat-windows select { min-width:0; flex:1; text-overflow:ellipsis; }
+  .chat-windows, .chat-tools, label { font-size:13px; }
+  #new-chat, #face-random { color:var(--rose); font-weight:600; }
+  #messages {
+    padding:12px; background:white; border:1px solid #f0e5ea; border-radius:13px;
+    container-type:size; overflow-wrap:anywhere;
+  }
+  #messages:empty { overflow:hidden; display:grid; place-content:center; justify-items:center; gap:9px; }
+  #messages:empty::before {
+    content:""; width:124px; height:clamp(0px,calc(100cqh - 42px),134px);
+    background:var(--outfit) center / contain no-repeat;
+  }
+  #messages:empty::after { content:"想跟小菲聊点什么喵？"; font-weight:600; color:#83546a; }
+  #messages p { width:fit-content; max-width:88%; padding:9px 12px; line-height:1.65; white-space:pre-wrap; tab-size:4; }
+  #messages .mine { margin:0 0 12px auto; background:var(--blush); border-radius:13px 3px 13px 13px; }
+  .pet-reply { display:flex; align-items:flex-start; gap:8px; margin:0 10px 12px 0; }
+  .pet-reply img { width:34px; height:34px; flex:none; object-fit:cover; object-position:center top; border-radius:50%; background:#ffe6cf; }
+  #messages .pet-reply p { min-width:0; max-width:none; background:#f6f3f5; border-radius:3px 13px 13px 13px; }
+  label { display:flex; align-items:center; gap:7px; min-height:30px; cursor:pointer; }
+  input[type=checkbox] { appearance:none; width:32px; height:19px; margin:0; background:#c4b8bf; padding:3px; border-radius:12px; }
+  input[type=checkbox]::before { display:block; content:""; width:13px; height:13px; border-radius:50%; background:white; }
+  input[type=checkbox]:checked { background:var(--rose); }
+  input[type=checkbox]:checked::before { transform:translateX(13px); }
+  .chat-settings, #clips label, #face-random { margin-left:auto; }
+  .chat-settings button { font-size:13px; min-height:31px; padding:4px 8px; }
+  [role=status], output { color:var(--sub); font-size:13px; max-height:4.4em; overflow:auto; overflow-wrap:anywhere; }
+  [role=status]:empty, output:empty, #attachments:empty { display:none; }
+  #voice-feedback, #manage-status, #delete-chat { color:#a3243c; }
+  form { padding:6px; border:1px solid #e1ced7; border-radius:13px; background:white; }
+  form:focus-within { border-color:#da7194; box-shadow:0 0 0 2px #fce4ec; }
+  form textarea { flex:1; min-width:0; height:47px; font:inherit; tab-size:4; resize:none; padding:3px 0; border:0; }
+  .panel textarea:focus-visible { outline:0; }
+  #attach svg { width:21px; height:21px; }
+  #send,#rename-chat { background:var(--rose); color:white; font-weight:600; border:0; padding:6px 13px; }
+  #send:hover:not(:disabled), #rename-chat:hover:not(:disabled) { background:#932149; color:white; }
+  #chat.drag-files { outline:2px dashed var(--rose); outline-offset:3px; }
+  #attachments,.message-images { display:flex; gap:6px; flex-wrap:wrap; }
+  #attachments .attachment { position:relative; overflow:hidden; padding:0; }
+  .attachment img { display:block; width:48px; height:42px; object-fit:cover; }
+  .attachment span { position:absolute; top:0; right:0; background:#4f3848; color:white; border-radius:0 0 0 5px; padding:0 4px; }
+  .message-images img { max-width:100%; width:108px; height:82px; object-fit:contain; }
+  .message-images:not(:first-child) { margin-top:6px; }
+  #chat-manager { width:min(350px,calc(100% - 20px)); padding:15px; border:1px solid var(--edge); border-radius:15px; color:inherit; }
+  #chat-manager::backdrop { background:#40223750; }
+  #chat-manager label { margin-top:7px; }
+  #chat-manager select,#chat-manager input { width:100%; }
+  .manage-actions { margin-top:15px; }
+  #delete-chat { margin-right:auto; }
+  #face-count,#clip-count,time { color:var(--sub); font-size:12px; font-variant-numeric:tabular-nums; }
+  .panel input[type=search],#chat-name { cursor:text; padding:8px 11px; }
+  #face-list,#items,.lines { display:grid; gap:7px; grid-auto-rows:max-content; align-content:start; }
+  #face-list { grid-template-columns:repeat(auto-fill,minmax(115px,1fr)); }
+  #face-list button { min-height:52px; justify-content:flex-start; text-align:left; padding:5px; gap:7px; overflow-wrap:anywhere; font-size:13px; }
+  .face-thumb { flex:0 0 40px; height:40px; border-radius:7px; background-color:#fff2f6; background-size:320px auto; }
+  #items { grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)); }
+  #items button,.lines button { min-height:44px; text-align:left; justify-content:flex-start; overflow-wrap:anywhere; gap:9px; }
+  #items button.branch::after { content:""; width:6px; height:6px; margin-left:auto; flex:none; border:solid var(--sub); border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+  .scroll button[aria-pressed=true] { background:var(--blush); border-color:#e589a8; color:#982448; font-weight:600; }
+  .lines h3 { position:sticky; top:-3px; background:#fffafb; padding:6px 0; color:var(--sub); font-size:13px; }
+  .lines time { margin-left:auto; }
+  .lines button::before { content:""; border:solid transparent; border-width:6px 0 6px 9px; border-left-color:#cb4272; flex:none; }
+  .lines button[aria-pressed=true]::before { border:0; width:10px; height:10px; background:var(--rose); border-radius:2px; }
+  #clips:has(#sound:not(:checked)) button::before { display:none; }
+  output { background:#ffedf3; color:#873550; padding:8px 10px; border-radius:9px; }
+  @media(max-width:385px) {
+    .panel main { padding-inline:9px; }
+    header { gap:5px; } header::before { width:29px; height:29px; } h1 { font-size:15px; }
+    .panel button { padding-inline:6px; font-size:13px; }
+    nav button[data-tab] { gap:3px; padding:0; } nav svg { width:15px; }
+    .chat-settings { gap:4px; } .chat-settings button { font-size:12px; }
+    #send svg { display:none; }
+  }
+  @media(max-height:460px) {
+    .panel main { padding-block:8px; gap:6px; }
+    .page { gap:5px; } header::before { width:30px; height:30px; }
+    nav button[data-tab],.chat-windows > *, .chat-settings button { min-height:29px; padding-block:2px; }
+    form { padding:3px; } form textarea { height:32px; }
+    #messages { padding:6px; }
+    #messages:empty::before { display:none; }
+    [role=status], output { max-height:3em; }
+  }
+
   .resize-edge { display: none; position: fixed; z-index: 2; touch-action: none; -webkit-app-region: no-drag; }
   .panel .resize-edge { display: block; }
   .resize-edge[data-edge="n"], .resize-edge[data-edge="s"] { left: 15px; right: 15px; height: 7px; cursor: ns-resize; }
@@ -119,10 +170,26 @@
 <body class="drag">
 <div class="target"><div class="bench" aria-hidden="true"><i class="leg left"></i><i class="leg right"></i><i class="plank"></i><i class="block"></i><i class="mallet"></i></div><span class="hint">拖到工作台</span><span class="drop">松手对话</span></div>
 <main>
-<header><h1>小菲工作台</h1><button id="close" title="关闭工作台" aria-label="关闭工作台">×</button></header>
-<nav aria-label="工作台"><button data-tab="chat">对话</button><button data-tab="faces">表情</button><button data-tab="clips">名场面</button><button data-tab="menu">菜单</button></nav>
+<header>
+  <h1>小菲工作台</h1>
+  <div class="mixer" role="group" aria-label="桌宠音量">
+    <button id="mute" aria-label="静音"><svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M11 4 5 9H2v6h3l6 5z"/>
+      <path class="waves" d="M15 8q4 4 0 8M18 5q7 7 0 14"/>
+      <path class="cross" d="m16 9 6 6m0-6-6 6"/>
+    </svg></button>
+    <input id="volume" type="range" min="0" max="100" step="1" aria-label="桌宠音量" title="调整所有小菲窗口的音量">
+    <span id="volume-value" aria-hidden="true"></span>
+  </div>
+  <button id="close" title="关闭工作台" aria-label="关闭工作台"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+</header>
+<nav aria-label="工作台">
+  <button data-tab="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5c0 5-4 8.5-9 8.5a10 10 0 0 1-4.5-1L3 21l1.2-4.8A8 8 0 0 1 3 11.5C3 6.5 7 3 12 3s9 3.5 9 8.5ZM8 11.5h.1m3.9 0h.1m3.9 0h.1"/></svg>对话</button>
+  <button data-tab="faces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM8.5 9v1M15.5 9v1M8.5 14.5q3.5 4 7 0"/></svg>表情</button>
+  <button data-tab="clips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/></svg>名场面</button>
+  <button data-tab="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>菜单</button>
+</nav>
 <section class="page" id="chat">
-<div class="section"><h2>和小菲聊天</h2><div class="chat-settings"><button id="settings">AI 对话设置</button><button id="voice-settings" title="GPT-SoVITS 语音设置">语音设置</button></div></div>
 <div class="chat-windows"><select id="chat-windows" aria-label="打开已有聊天窗口" title="打开已有聊天窗口"></select><button type="button" id="new-chat">＋ 新聊天</button><button type="button" id="manage-chats" aria-haspopup="dialog">管理</button></div>
 <div id="messages" class="scroll" role="log" aria-label="本次对话"></div>
 <dialog id="chat-manager" aria-labelledby="manage-title">
@@ -133,9 +200,10 @@
 <div class="manage-actions"><button type="button" id="delete-chat">删除聊天…</button><button type="button" id="manage-close">关闭</button><button type="button" id="rename-chat">保存名称</button></div>
 </dialog>
 <p id="chat-status" role="status"></p>
-<div class="chat-tools"><label><input type="checkbox" id="read-aloud" disabled>朗读回复</label><span id="voice-feedback" role="status"></span></div>
+<div class="chat-tools"><label><input type="checkbox" id="read-aloud" disabled>朗读回复</label><div class="chat-settings"><button id="settings">AI 对话设置</button><button id="voice-settings" title="GPT-SoVITS 语音设置">语音设置</button></div></div>
+<p id="voice-feedback" role="status"></p>
 <div id="attachments" aria-label="待发送图片"></div>
-<form><input type="file" id="image-files" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><button id="attach" type="button" title="选择图片，也可以粘贴截图或拖入图片。最多 4 张，共 8 MiB。">图片</button><textarea maxlength="16000" aria-label="给小菲的消息" placeholder="写消息，或粘贴截图…" rows="2"></textarea><button id="send">发送</button></form>
+<form><input type="file" id="image-files" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><button id="attach" type="button" title="选择图片，也可以粘贴截图或拖入图片。最多 4 张，共 8 MiB。" aria-label="添加图片"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2zM3 17l5-5 4 4 4-5 5 6M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z"/></svg></button><textarea maxlength="16000" aria-label="给小菲的消息" placeholder="写消息，或粘贴截图…" rows="2"></textarea><button id="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3"/></svg>发送</button></form>
 </section>
 <section class="page" id="faces" hidden>
 <div class="section"><h2>原配布表情</h2><span id="face-count"></span><button id="face-random">随机一个</button></div>

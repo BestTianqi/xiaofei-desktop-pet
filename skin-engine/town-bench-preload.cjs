@@ -1,6 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('workbench', {
+  volume: () => ipcRenderer.sendSync('skin:get-volume'),
+  onVolume(callback) {
+    const listener = (_event, level) => callback(level);
+    ipcRenderer.on('skin:volume-changed', listener);
+    return () => ipcRenderer.removeListener('skin:volume-changed', listener);
+  },
+  setVolume: level => ipcRenderer.send('skin:set-volume', level),
   close: () => ipcRenderer.send('workbench:close'),
   openChat: id => ipcRenderer.invoke('workbench:open-chat', id),
   manageChat: (action, id, label) => ipcRenderer.invoke('workbench:manage-chat', action, id, label),

@@ -13,6 +13,7 @@ const packaged = path.join(runtime, 'pet/runtime/electron-helper');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaofei-face-'));
 process.env.DSH_HOME = home;
 app.setPath('userData', path.join(home, 'profile'));
+app.commandLine.appendSwitch('mute-audio');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function until(check, label) {
@@ -112,6 +113,31 @@ async function test() {
   assert.equal(await ui("document.querySelector('.face-choice[aria-pressed=true]')?.title.endsWith('星目')"), true);
   await toggle();
   await until(() => run("wardrobe.canvas.dataset.motion === 'idle'"), '关闭持续表情');
+  const adjust = level => ui("volume.value=" + level + "; volume.dispatchEvent(new Event('input'))");
+  assert.equal(await ui("volume.valueAsNumber"), 100);
+  await adjust(42);
+  await until(() => run('wardrobe.gain === 0.42'), '桌宠音量');
+  assert.equal(await run('wardrobe.showWhisperLine(wardrobe.sceneClips.keys().next().value); wardrobe.whisperAudio.volume'), 0.42);
+  await ui("mute.click()");
+  await until(() => run('wardrobe.whisperAudio.volume === 0'), '播放中静音');
+  await ui("mute.click()");
+  await until(() => run('wardrobe.whisperAudio.volume === 0.42'), '恢复原音量');
+  await run("wardrobe.direct('follow-chorus')");
+  await until(() => run('wardrobe.danceVideo?.volume === 0.42'), '舞蹈音量');
+  await adjust(17);
+  await until(() => run('wardrobe.danceVideo?.volume === 0.17'), '舞蹈中调音');
+  await ui("document.querySelector('[data-tab=clips]').click()");
+  await until(() => ui("!!document.querySelector('#clip-list button')"), '名场面列表');
+  assert.equal(await ui("document.querySelector('#clip-list button').click(); playing.audio.volume"), 0.17);
+  await adjust(0);
+  assert.equal(await ui("playing.audio.volume"), 0);
+  await ui("document.querySelector('#clip-list button').click()");
+  assert.equal(await ui('playing'), null);
+  const state = () => JSON.parse(fs.readFileSync(path.join(home, 'dsh-pet/desktop-skin.json')));
+  await until(() => state().muted && state().volume === 17, '静音和非零音量持久化');
+  await ui('mute.click()');
+  await until(() => run('petSkin.volume() === 17'), '零音量恢复');
+  console.log('PASS 碎碎念、舞蹈、名场面、静音与恢复、音量持久化');
   console.log('PASS 自然待机、工作台点选、原配布峰值保持、拖拽/摸头/台词后恢复、四套换装记忆、重载持续模式、关闭持续模式');
 }
 

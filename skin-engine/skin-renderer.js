@@ -102,6 +102,12 @@ class DesktopWardrobe {
     this.nextFaceAt = performance.now() + this.faceDelay();
     this.autoWhisper = window.petSkin.idleWhispers();
     this.whisperVoice = window.petSkin.whisperVoice();
+    this.gain = window.petSkin.volume() / 100;
+    this.unsubscribeVolume = window.petSkin.onVolume(level => {
+      this.gain = level / 100;
+      if (this.whisperAudio) this.whisperAudio.volume = this.gain;
+      if (this.danceVideo) this.danceVideo.volume = this.gain;
+    });
     this.sceneClips = new Map(window.petSkin.scenes.flatMap(scene => scene.lines.map(line => [line.text, line.id])));
     this.scheduleWhisper();
     this.unsubscribe = window.petSkin.onChange(key => this.apply(key));
@@ -213,6 +219,7 @@ class DesktopWardrobe {
     if (clip && this.whisperVoice) {
       if (Object.hasOwn(danceVideos, this.manual?.motion)) this.direct('auto');
       this.whisperAudio = new Audio('./voice/' + clip + '.ogg');
+      this.whisperAudio.volume = this.gain;
       this.whisperAudio.play().catch(() => {});
     }
     this.scheduleWhisper();
@@ -547,6 +554,7 @@ class DesktopWardrobe {
   loadDance(key, motion) {
     const video = document.createElement('video');
     this.danceVideo = video;
+    video.volume = this.gain;
     video.preload = 'auto';
     video.muted = motion === 'follow-chorus' && !this.whisperVoice;
     const ready = new Promise((resolve, reject) => {
@@ -833,6 +841,7 @@ class DesktopWardrobe {
     this.cache.clear();
     this.manual = null;
     this.unsubscribe();
+    this.unsubscribeVolume();
     this.unsubscribeDialogue();
     this.unsubscribeWorkbench();
     window.removeEventListener('resize', this.onResize);

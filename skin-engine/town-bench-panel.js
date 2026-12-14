@@ -12,12 +12,14 @@ function stop() {
   playing = null;
 }
 function playLine(button) {
+  if (playing?.button === button) return stop();
   stop();
   if (sound.checked) cancelReply();
   caption.textContent = button.dataset.text;
   window.workbench.clipExpression(viewId, button.dataset.clip);
   if (!sound.checked) return;
   const audio = new Audio('./voice/' + button.dataset.clip + '.ogg');
+  audio.volume = gain;
   playing = { audio, button };
   button.setAttribute('aria-pressed', 'true');
   audio.onended = () => { if (playing?.audio === audio) stop(); };
@@ -81,6 +83,28 @@ let tree = [], levels = [], session = 0, answer = 0, pending = false;
 let speech, speechUrl, finishSpeech, synthesisQueue = Promise.resolve();
 let activeTurn, voiceEnabled = false, voiceRevision = 0, savingVoice = false;
 const quickVoice = $('#read-aloud'), voiceFeedback = $('#voice-feedback');
+const volume = $('#volume'), mute = $('#mute');
+let gain;
+function displayVolume(level) {
+  gain = level / 100;
+  if (playing) playing.audio.volume = gain;
+  if (speech) speech.volume = gain;
+  volume.value = level;
+  volume.style.setProperty('--fill', level + '%');
+  volume.setAttribute('aria-valuetext', level + '%');
+  $('#volume-value').textContent = level + '%';
+  mute.setAttribute('aria-pressed', String(!level));
+  mute.title = level ? '静音' : '恢复音量';
+  mute.setAttribute('aria-label', mute.title);
+}
+window.workbench.onVolume(displayVolume);
+displayVolume(window.workbench.volume());
+volume.oninput = () => {
+  displayVolume(volume.valueAsNumber);
+  window.workbench.setVolume(volume.valueAsNumber);
+};
+mute.onclick = () => window.workbench.setVolume('toggle');
+
 const draftImages = [];
 const fileInput = $('#image-files'), tray = $('#attachments'), chatPage = $('#chat');
 let draftDatabase, loadingImages, savingImages = Promise.resolve();
@@ -410,7 +434,17 @@ function renderFaces() {
   };
 }
 $('#face-search').oninput = renderFaces;
-window.workbench.onItems(items => { tree = items; renderMenu(); renderFaces(); });
+let outfit = 'detective';
+window.workbench.onItems(items => {
+  tree = items;
+  const skin = tree.find(item => item.children?.[0]?.action === 'native-face')?.children[0].skin;
+  if (['detective', '1883', 'idol', 'bunny'].includes(skin)) {
+    outfit = skin;
+    document.body.style.setProperty('--outfit', 'url("./fei-art/' + outfit + '.png")');
+  }
+  renderMenu();
+  renderFaces();
+});
 function tab(name) {
   if (name !== 'clips') stop();
   for (const button of document.querySelectorAll('[data-tab]')) {
@@ -447,7 +481,6 @@ function message(text, mine, images = []) {
     messages.append(p);
   } else {
     const row = document.createElement('div'), avatar = document.createElement('img');
-    const outfit = tree.find(item => item.children?.[0]?.action === 'native-face')?.children[0].skin || 'detective';
     avatar.src = './fei-art/' + outfit + '.png';
     avatar.alt = '小菲';
     row.className = 'pet-reply';
@@ -556,6 +589,7 @@ function synthesizeSentence(sentence, turn) {
 function playSentence(bytes, onStart) {
   speechUrl = URL.createObjectURL(new Blob([bytes], {type:'audio/wav'}));
   const audio = speech = new Audio(speechUrl);
+  audio.volume = gain;
   return new Promise((resolve, reject) => {
     finishSpeech = resolve;
     audio.onplaying = () => {

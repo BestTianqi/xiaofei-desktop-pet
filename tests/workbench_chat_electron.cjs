@@ -29,6 +29,7 @@ async function test() {
   const conversations = new Map();
   const replyText = '图片说明\n\n    第一行\n\t第二行\n' + '长回答'.repeat(480) + '。尾句。';
   let fail = true, voice = false, release, stream, enabled = false, rejectVoice = false, synthCalls = 0, synthesize;
+  ipcMain.on('skin:get-volume', event => { event.returnValue = 63; });
   require(path.join(helper, 'town-bench.js')).listen(async (route, body, timeout, signal, accept) => {
     if (route === '/standalone-ai/settings') return Response.json({enabled:true, hasKey:true});
     if (route === '/standalone-ai/voice-enabled') {
@@ -220,7 +221,7 @@ async function test() {
     "  if (this.src.startsWith('blob:')) {" +
     "    this.addEventListener('pause', event => { if (!this.ended && event.isTrusted) window.interruptedAudio.push(this.currentTime); });" +
     "    for (const phase of ['playing','ended','error']) this.addEventListener(phase, event => {" +
-    "      window.playEvents.push({phase, trusted:event.isTrusted, duration:this.duration," +
+    "      window.playEvents.push({phase, volume:this.volume, trusted:event.isTrusted, duration:this.duration," +
     "        text:document.querySelector('.pet-reply:last-child p')?.textContent || ''});" +
     "    },{once:true});" +
     "  } return nativePlay.apply(this,args);" +
@@ -256,7 +257,7 @@ async function test() {
   await until('Final unpunctuated tail did not play', async () => (await events()).filter(e => e.phase === 'ended').length === 3);
   const playback = await events();
   assert.deepEqual(playback.map(e => e.phase), ['playing','ended','playing','ended','playing','ended']);
-  assert(playback.every(e => e.trusted && e.duration > 0));
+  assert(playback.every(e => e.trusted && e.duration > 0 && e.volume === 0.63));
   assert.deepEqual(playback.filter(e => e.phase === 'playing').map(e => e.text), [first, first+second, full]);
   assert.deepEqual(spoken, [first,second,tail]);
   assert.equal(await last(), full);
@@ -274,6 +275,8 @@ async function test() {
   await textRequest();
   delta(first + second + '静');
   await until('Second WAV did not queue during streaming', async () => late && (await playing()).length === 1);
+  bench.webContents.send('skin:volume-changed', 24);
+  await until('Active sentence did not follow volume changes', () => run("speech?.volume === 0.24 && !speech.paused"));
   await toggle();
   await until('Streaming mute did not reveal buffered words exactly once', async () => await last() === first + second + '静');
   await until('Mute did not pause the playing WAV before its natural end', () => run('window.interruptedAudio.some(time => time < 3)'));

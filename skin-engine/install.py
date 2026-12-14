@@ -143,6 +143,12 @@ def install(helper, artdir):
         ("contextBridge.exposeInMainWorld('petBridge', {", """contextBridge.exposeInMainWorld('petSkin', {
   catalog: require('./skin-catalog.json'),
   scenes: require('./voice/scenes.json'),
+  volume: () => ipcRenderer.sendSync('skin:get-volume'),
+  onVolume(callback) {
+    const listener = (_event, level) => callback(level);
+    ipcRenderer.on('skin:volume-changed', listener);
+    return () => ipcRenderer.removeListener('skin:volume-changed', listener);
+  },
   whisperVoice: value => ipcRenderer.sendSync('skin:whisper-voice', value),
   masks: (key, motion) => require('./skin-hit.js').encoded(key, motion),
   current: () => ipcRenderer.sendSync('skin:get'),
