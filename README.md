@@ -4,7 +4,7 @@
 ## 下载
 从 [GitHub 最新正式版](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest) 下载，在 **Assets** 中按操作系统和芯片选择下表中的文件。首次从旧版本手动切换时，先从托盘退出桌宠。
 
-[夸克网盘](https://pan.quark.cn/s/b78cce3593f3) · [1440p 桌面实录（300%）](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest/download/Xiaofei-Desktop-Guide-1440p-300pct-zh-CN.mp4) · [中文字幕](https://github.com/BestTianqi/xiaofei-desktop-pet/releases/latest/download/Xiaofei-Desktop-Guide-1440p-300pct-zh-CN.srt)
+[夸克网盘](https://pan.quark.cn/s/b78cce3593f3)
 
 | 文件 | 使用方式 |
 | --- | --- |
@@ -41,7 +41,7 @@ GPT-SoVITS 片尾入口：[花儿不哭的 B 站演示](https://www.bilibili.com
 
 1. 在制作环境执行 `python release/sync_source.py <公开仓库检出目录>`，检查并提交源码、说明和本次增删的文件。把提交推送到 main，并将该提交标记为 `v主版本.次版本.修订号` 后推送标签。
 2. 在制作环境完成桌宠测试后，执行 `python release/package.py --payload <桌宠目录> --output <发行目录> --makensis <编译器路径>`，核对版本并验证 Windows 成品。
-3. 依次执行 `python release/github.py draft <标签> --notes <更新说明文件>`、`python release/github.py upload <标签> --output <发行目录>`、`python release/github.py guides <标签> --output <发行目录>`、`python release/github.py dispatch <标签> --output <发行目录>`。脚本通过本机 Git 凭据管理器或环境变量 `GH_TOKEN` 访问 GitHub。
+3. 依次执行 `python release/github.py draft <标签> --notes <更新说明文件>`、`python release/github.py upload <标签> --output <发行目录>`、`python release/github.py dispatch <标签> --output <发行目录>`。脚本通过本机 Git 凭据管理器或环境变量 `GH_TOKEN` 访问 GitHub。
 4. 使用 `python release/github.py status <标签>` 查看两个原生 Mac 构建、签名验证、启动和更新交接测试结果。四个包齐备且测试通过后，执行 `python release/github.py publish <标签> --output <发行目录>`。脚本将草稿设为 Latest，核对公开更新接口、四个下载入口及 SHA-256。再次复查可运行 `python release/github.py verify <标签>`。
 
-5. 最新版公开后，运行 `python release/prune.py <标签>` 查看待清理的历史发布和草稿。核对清单后添加 `--apply` 执行清理。教程与字幕应已随新版单独发布。对于只适用于历史版本的工具，可通过 `--archive <存档目录>` 指向已保存的原文件以供校验。清理完成后核对公开列表、含草稿的发布列表和下载入口。
+5. 最新版公开后，运行 `python release/prune.py <标签>` 查看待清理的历史发布和草稿。核对清单后添加 `--apply` 执行清理。发布脚本只接受四个应用包，视频和字幕留在投稿目录。对于只适用于历史版本的工具，可通过 `--archive <存档目录>` 指向已保存的原文件以供校验。清理完成后核对公开列表、含草稿的发布列表和下载入口。

@@ -42,6 +42,8 @@ def assets(release):
 
 
 def upload_file(session, current, path):
+    if path.name not in PACKAGES:
+        raise ValueError(f"Only application packages can be uploaded: {path.name}")
     digest = "sha256:" + sha256(path)
     asset = assets(current).get(path.name)
     if not asset:
@@ -53,31 +55,13 @@ def upload_file(session, current, path):
     print(path.name, digest, flush=True)
 
 
-def carry_guides(session, current, source, folder):
-    folder.mkdir(parents=True, exist_ok=True)
-    for name, asset in assets(source).items():
-        if not GUIDE.fullmatch(name):
-            continue
-        path = folder / name
-        expected = asset["digest"]
-        if not path.exists() or "sha256:" + sha256(path) != expected:
-            partial = path.with_suffix(path.suffix + ".partial")
-            with requests.get(asset["browser_download_url"], stream=True, timeout=(20, 120)) as response:
-                response.raise_for_status()
-                with partial.open("wb") as dest:
-                    for chunk in response.iter_content(1024 * 1024):
-                        dest.write(chunk)
-            if partial.stat().st_size != asset["size"] or "sha256:" + sha256(partial) != expected:
-                raise ValueError(f"Guide checksum differs from the source release: {name}")
-            partial.replace(path)
-        upload_file(session, current, path)
-
-
 def check_set(release):
     items = assets(release)
     if not PACKAGES.issubset(items):
         raise ValueError("Expected all four application packages")
-    items = {name: items[name] for name in PACKAGES}
+    extra = {item["name"] for item in release["assets"]} - PACKAGES
+    if extra:
+        raise ValueError(f"Unexpected release attachments: {sorted(extra)}")
     if any(not re.fullmatch("sha256:[0-9a-f]{64}", item.get("digest") or "")
            or not item["size"] for item in items.values()):
         raise ValueError("Expected four complete packages with GitHub SHA-256 digests")
@@ -146,14 +130,6 @@ def release(args):
     if args.action == "upload":
         for name in WINDOWS:
             upload_file(session, current, args.output / name)
-    elif args.action == "guides":
-        if args.from_tag and not re.fullmatch(r"v\d+\.\d+\.\d+", args.from_tag):
-            raise ValueError("Invalid guide source tag")
-        source_url = "/releases/tags/" + args.from_tag if args.from_tag else "/releases/latest"
-        source = request(session, "GET", API + source_url)
-        if not any(GUIDE.fullmatch(name) for name in assets(source)):
-            raise ValueError("No guide attachments in the source release")
-        carry_guides(session, current, source, args.output / "guides")
     elif args.action == "dispatch":
         item = assets(current)[WINDOWS[0]]
         if item["digest"] != "sha256:" + sha256(args.output / WINDOWS[0]):
@@ -177,9 +153,8 @@ def release(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["draft", "upload", "guides", "dispatch", "status", "publish", "verify"])
+    parser.add_argument("action", choices=["draft", "upload", "dispatch", "status", "publish", "verify"])
     parser.add_argument("tag")
     parser.add_argument("--notes", type=Path)
-    parser.add_argument("--from-tag", help="Guide source, defaults to the previous latest release")
     parser.add_argument("--output", type=Path, default=Path.cwd())
     release(parser.parse_args())
